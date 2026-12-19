@@ -1,0 +1,28 @@
+(kicad_symbol_lib
+  (version 20241209)
+  (generator kicad_symbol_editor)
+  (symbol "HLUPV-FIXTURE_R1"
+    (pin_numbers hide)
+    (pin_names (offset 0) hide)
+    (exclude_from_sim no)
+    (in_bom yes)
+    (on_board yes)
+    (property "Reference" "R" (at 0 2.54 0) (effects (font (size 1.27 1.27))))
+    (property "Value" "Fixture" (at 0 -2.54 0) (effects (font (size 1.27 1.27))))
+    (property "Footprint" "HLUPV_Footprints:Fixture_TwoPads" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Part ID" "HLUPV-FIXTURE" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "Part Revision" "1" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (symbol "HLUPV-FIXTURE_R1_0_1"
+      (rectangle (start -1.27 0.635) (end 1.27 -0.635)
+        (stroke (width 0.254) (type default)) (fill (type none)))
+    )
+    (symbol "HLUPV-FIXTURE_R1_1_1"
+      (pin passive line (at -3.81 0 0) (length 2.54)
+        (name "~" (effects (font (size 1.27 1.27))))
+        (number "1" (effects (font (size 1.27 1.27)))))
+      (pin passive line (at 3.81 0 180) (length 2.54)
+        (name "~" (effects (font (size 1.27 1.27))))
+        (number "2" (effects (font (size 1.27 1.27)))))
+    )
+  )
+)

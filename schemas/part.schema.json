@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Hyperloop UPV electrical part revision",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "part_id", "revision", "description", "footprint", "provenance"],
+  "properties": {
+    "$schema": {"type": "string"},
+    "schema_version": {"const": 1},
+    "part_id": {"type": "string", "maxLength": 64, "pattern": "^HLUPV-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
+    "revision": {"type": "integer", "minimum": 1},
+    "description": {"$ref": "#/$defs/text"},
+    "footprint": {"type": "string", "maxLength": 120, "pattern": "^[A-Za-z0-9][A-Za-z0-9_+.-]*$"},
+    "datasheet": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"},
+    "purchase_spec": {"$ref": "#/$defs/text"},
+    "manufacturer_parts": {
+      "description": "First entry is the preferred manufacturer part.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["manufacturer", "mpn"],
+        "properties": {
+          "manufacturer": {"$ref": "#/$defs/text"},
+          "mpn": {"$ref": "#/$defs/text"}
+        }
+      }
+    },
+    "unrepresented_pads": {
+      "description": "Numbered footprint pads intentionally absent from the symbol, with a reason for each.",
+      "type": "object",
+      "propertyNames": {"minLength": 1},
+      "additionalProperties": {"$ref": "#/$defs/text"}
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["symbol", "footprint"],
+      "properties": {
+        "symbol": {"$ref": "#/$defs/origin"},
+        "footprint": {"$ref": "#/$defs/origin"}
+      }
+    }
+  },
+  "anyOf": [
+    {"required": ["manufacturer_parts"]},
+    {"required": ["purchase_spec"]}
+  ],
+  "if": {"required": ["manufacturer_parts"]},
+  "then": {"required": ["datasheet"]},
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "license"],
+      "properties": {
+        "source": {"$ref": "#/$defs/text"},
+        "license": {"$ref": "#/$defs/text"}
+      }
+    }
+  }
+}

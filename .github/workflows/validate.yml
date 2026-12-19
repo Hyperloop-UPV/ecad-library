@@ -1,0 +1,43 @@
+name: ECAD library
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: uv sync --locked
+      - name: Test library tooling
+        run: uv run --locked python -m unittest discover -s tests -v
+      - name: Validate catalogue
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ -n "$BASE_SHA" ]; then
+            uv run --locked python tools/library.py check --base "$BASE_SHA"
+          else
+            uv run --locked python tools/library.py check
+          fi
+      - name: Package a candidate
+        run: uv run --locked python tools/library.py bundle --source-commit "$GITHUB_SHA"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ecad-library-candidate
+          path: dist/ecad-library-candidate.zip
+          if-no-files-found: error

@@ -1,0 +1,6 @@
+.venv/
+__pycache__/
+dist/
+*.kicad_prl
+fp-info-cache
+~*.lck

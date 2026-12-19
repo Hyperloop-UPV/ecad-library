@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-FIXTURE",
+  "revision": 1,
+  "description": "Synthetic two-pad test fixture, never a library part",
+  "footprint": "Fixture_TwoPads",
+  "purchase_spec": "Synthetic test data with no purchasable equivalent",
+  "provenance": {
+    "symbol": {"source": "Synthetic test fixture", "license": "CC0-1.0"},
+    "footprint": {"source": "Synthetic test fixture", "license": "CC0-1.0"}
+  }
+}
