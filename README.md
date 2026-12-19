@@ -70,8 +70,8 @@ git add -- ecad-library
 release, the empty library checkout is suitable for testing project setup.
 To try a draft part, pin its pushed library PR commit in a draft board branch.
 Update that dependency to the approved release before merging the board PR.
-The planned `Verified parts` check will compare the board's pin and physical
-parts against `parts-manifest.json` from an immutable release of
+The [Verified parts check](docs/verified-parts.md) compares the board's pin
+and physical parts against `parts-manifest.json` from an immutable release of
 `Hyperloop-UPV/ecad-library`. The manifest lists the tag, source commit, part
 revisions, and SHA-256 digests of their records and CAD files. A local manifest
 or a Git tag alone cannot establish approval.
@@ -112,23 +112,38 @@ uv run --locked python -m unittest discover -s tests -v
 Design blocks, 3D/SPICE model distribution, and inventory integration can be
 added as independently validated inputs when the library has its first users.
 
-## Configure GitHub before approving real parts
+## GitHub administrator setup
 
-1. Activate `.github/CODEOWNERS.example` as `.github/CODEOWNERS` with the actual
-   library reviewer team. Give that team write access and confirm GitHub
-   requests its review on a test PR.
-2. Create an **active branch ruleset** on `main` before merging real part
-   changes. Require PRs and at least one approval, code-owner approval,
-   dismissal of stale approvals, and the **Validate library** check from
-   GitHub Actions. Block force pushes and deletion. Keep bypass permissions
-   off for this workflow.
-3. Enable **immutable releases** in the repo settings, then set the Actions
-   repository variable `APPROVED_RELEASES_ENABLED` to `true`. GitHub does not
-   expose that setting to the workflow's restricted token before publication;
-   the variable is the maintainer's confirmation that setup is complete.
-4. Run **Publish ECAD library** from `main` with an unused `vMAJOR.MINOR.PATCH`
-   version. The workflow rechecks active rules, validates the selected commit,
-   and generates `parts-manifest.json` from the clean checkout. A separate job
-   checks the commit and tag, publishes the manifest, and verifies release
-   immutability. If publication is interrupted, inspect the draft manifest and
-   tag before retrying.
+Complete this once, **before the first real part is merged**:
+
+1. In [repository access](https://github.com/Hyperloop-UPV/ecad-library/settings/access)
+   grant the visible `@Hyperloop-UPV/ecad-reviewers` team explicit **Write**
+   access. Include at least two people so team members can review each other's
+   work. Check [CODEOWNERS](.github/CODEOWNERS) for GitHub errors.
+2. In [Rules → Rulesets](https://github.com/Hyperloop-UPV/ecad-library/settings/rules)
+   choose **New ruleset → Import a ruleset**. Import
+   [main.json](.github/rulesets/main.json), set enforcement to **Active** and
+   leave the bypass list empty. Confirm the target is `main` and the required
+   check is **Validate library** from GitHub Actions.
+3. In [General → Releases](https://github.com/Hyperloop-UPV/ecad-library/settings)
+   enable **immutable releases**. Run [Publish ECAD library](https://github.com/Hyperloop-UPV/ecad-library/actions/workflows/release.yml)
+   from `main` with `v0.1.0` and **Publish unchecked**. This tests the rules
+   and generates a manifest without creating a tag or release.
+4. Open a small, ready-for-review PR. Confirm GitHub requests the team and
+   blocks merging until another team member approves and validation passes.
+   Push a change after approval and confirm GitHub requires fresh approval.
+   Close the test PR. Check that the entire starting catalogue is empty or
+   has already received independent review.
+5. After these checks, set the [Actions repository variable](https://github.com/Hyperloop-UPV/ecad-library/settings/variables/actions)
+   `APPROVED_RELEASES_ENABLED` to `true`. This confirms the admin-only
+   immutability setting and bypass policy. The release job cannot read those
+   settings before publication with its restricted token.
+
+### Publish a reviewed library
+
+Run **Publish ECAD library** from `main` with an unused `vMAJOR.MINOR.PATCH`
+tag and select **Publish**. The workflow rechecks protections and validates
+the checkout. A separate job attests the manifest with GitHub Actions, tags
+the commit, publishes the manifest, and checks release immutability. If the
+job fails, inspect the release and tag before retrying. Never move a published
+tag. Board checks reject drafts, mutable releases and missing attestations.

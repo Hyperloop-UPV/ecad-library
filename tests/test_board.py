@@ -1,0 +1,240 @@
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from test_library import FIXTURE, FOOTPRINT, SYMBOL, commit_fixture, git
+from tools import approval
+from tools.library import ROOT, link_project, release_manifest
+from tools.verify_board import verify_board
+
+TAG = "v1.2.3"
+UUID = "55555555-0000-4000-8000-000000000001"
+PLACEMENT = f"""(symbol (lib_id "HLUPV_Parts:HLUPV-FIXTURE_R1")
+  (at 50.8 50.8 0) (unit 1) (in_bom no) (on_board yes) (dnp yes)
+  (uuid "55555555-0000-4000-8000-000000000002")
+  (property "Reference" "R1" (at 50.8 48.26 0))
+  (property "Value" "Fixture" (at 50.8 53.34 0))
+  (property "Footprint" "HLUPV_Footprints:Fixture_TwoPads" (at 50.8 50.8 0))
+  (property "Part ID" "HLUPV-FIXTURE" (at 50.8 50.8 0))
+  (property "Part Revision" "1" (at 50.8 50.8 0))
+  (instances (project "Board" (path "/{UUID}" (reference "R1") (unit 1))))
+)"""
+
+
+def fixture_design(project):
+    source = (FIXTURE / SYMBOL).read_text()
+    symbol = source[source.index('(symbol "'):source.rindex(")")].replace(
+        '(symbol "HLUPV-FIXTURE_R1"', '(symbol "HLUPV_Parts:HLUPV-FIXTURE_R1"')
+    project.with_suffix(".kicad_sch").write_text(f"""(kicad_sch
+      (version 20250114) (generator eeschema) (uuid "{UUID}") (paper "A4")
+      (lib_symbols {symbol})
+      (no_connect (at 46.99 50.8) (uuid "55555555-0000-4000-8000-000000000003"))
+      (no_connect (at 54.61 50.8) (uuid "55555555-0000-4000-8000-000000000004"))
+      {PLACEMENT}
+      (sheet_instances (path "/" (page "1")))
+    )""")
+    source = (FIXTURE / FOOTPRINT).read_text()
+    footprint = source[source.index("(attr"):].replace("REF**", "R1").replace("Fixture_TwoPads", "Fixture")
+    footprint = footprint.replace("(at -1 0)", "(at -1 0 90)").replace("(at 1 0)", "(at 1 0 90)")
+    project.with_suffix(".kicad_pcb").write_text(f"""(kicad_pcb
+      (version 20241229) (generator pcbnew)
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (13 "F.Paste" user)
+              (5 "F.SilkS" user) (1 "F.Mask" user) (35 "F.Fab" user) (25 "Edge.Cuts" user))
+      (gr_rect (start 70 40) (end 90 60) (stroke (width 0.05) (type default))
+        (fill no) (layer "Edge.Cuts"))
+      (footprint "HLUPV_Footprints:Fixture_TwoPads" (layer "F.Cu") (at 80 50 90)
+        {footprint}
+    )""")
+
+
+class BoardTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        root = Path(scratch.name).resolve()
+        self.board = root / "board"
+        self.project = self.board / "design/Board.kicad_pro"
+        self.project.parent.mkdir(parents=True)
+        self.project.write_text("{}")
+        (self.board / "assembly").mkdir()
+        (self.board / "assembly/parts.json").write_text("[]")
+        self.sch = self.project.with_suffix(".kicad_sch")
+        self.pcb = self.project.with_suffix(".kicad_pcb")
+        fixture_design(self.project)
+        self.upstream = root / "upstream"
+        shutil.copytree(FIXTURE, self.upstream)
+        shutil.copytree(ROOT / "kicad", self.upstream / "kicad")
+        self.sha = commit_fixture(self.upstream)
+        git(self.upstream, "tag", TAG)
+        self.manifest = release_manifest(self.upstream, TAG)
+        git(self.board, "init")
+        git(self.board, "-c", "protocol.file.allow=always", "submodule", "add",
+            str(self.upstream), "design/ecad-library")
+        self.library = self.project.parent / "ecad-library"
+        link_project(self.project, self.library)
+        self.commit()
+        self.enterContext(patch.object(approval, "REMOTE", str(self.upstream)))
+        self.published = self.enterContext(patch.object(approval, "published_manifest", return_value=self.manifest))
+
+    def commit(self):
+        git(self.board, "add", ".")
+        git(self.board, "commit", "-m", "Test design")
+
+    def rejects(self, error):
+        self.commit()
+        with self.assertRaisesRegex(ValueError, error):
+            verify_board(self.board)
+
+    def test_fresh_checkout_loads_the_exact_approved_commit(self):
+        git(self.board, "submodule", "deinit", "-f", "--all")
+        verify_board(self.board)
+        self.assertEqual(git(self.library, "rev-parse", "HEAD"), self.sha)
+        self.assertEqual(self.published.call_args.args[:2], (TAG, self.sha))
+
+    def test_draft_pin_and_untrusted_manifest_are_blocked(self):
+        self.published.return_value = b'{"approval_status":"approved"}'
+        with self.assertRaisesRegex(ValueError, "attested manifest"):
+            verify_board(self.board)
+        git(self.upstream, "tag", "-d", TAG)
+        with self.assertRaisesRegex(ValueError, "draft"):
+            verify_board(self.board)
+
+    def test_unavailable_attestation_is_blocked(self):
+        self.published.side_effect = subprocess.CalledProcessError(1, ["gh", "attestation"])
+        with self.assertRaisesRegex(ValueError, "unverified library commit"):
+            verify_board(self.board)
+
+    def test_alternate_remote_is_blocked(self):
+        git(self.board, "config", "-f", ".gitmodules", "submodule.design/ecad-library.url", "other")
+        self.rejects("canonical submodule URL")
+
+    def test_locally_changed_approved_file_is_blocked(self):
+        (self.library / FOOTPRINT).write_text("(changed)")
+        with self.assertRaisesRegex(ValueError, "clean"):
+            verify_board(self.board)
+
+    def test_dnp_and_bom_exclusions_do_not_exempt_a_part(self):
+        self.sch.write_text(self.sch.read_text().replace('Revision" "1"', 'Revision" "10"'))
+        self.rejects("R1 base: unverified")
+
+    def test_variant_must_also_be_verified(self):
+        variant = '(variant (name "Test") (dnp yes) (field (name "Part ID") (value "HLUPV-DRAFT")))'
+        self.sch.write_text(self.sch.read_text().replace('(reference "R1")', f'(reference "R1") {variant}'))
+        self.rejects("R1 Test: unverified")
+
+    def test_edited_cached_pin_is_blocked(self):
+        self.sch.write_text(self.sch.read_text().replace("pin passive", "pin output"))
+        self.rejects("cached pins")
+
+    def test_edited_pad_is_blocked(self):
+        self.pcb.write_text(self.pcb.read_text().replace("(size 1 1)", "(size 1 2)"))
+        self.rejects("pads differ")
+
+    def test_board_only_footprint_needs_its_own_identity(self):
+        self.pcb.write_text(self.pcb.read_text().replace('"R1"', '"J1"'))
+        self.rejects("J1 base: unverified")
+
+    def test_pcb_variant_cannot_override_the_part(self):
+        variant = '(variant (name "Lab") (field (name "Part Revision") (value "2")))'
+        self.pcb.write_text(self.pcb.read_text().replace("(attr smd)", f"(attr smd) {variant}"))
+        self.rejects("R1 Lab: PCB Part Revision disagrees")
+
+    def test_repeated_reference_must_have_one_identity(self):
+        other = PLACEMENT.replace("(unit 1)", "(unit 2)").replace('"Fixture"', '"Unknown"')
+        self.sch.write_text(self.sch.read_text().replace("(sheet_instances", f"{other} (sheet_instances"))
+        self.rejects("Value differs")
+
+    def test_missing_sheet_is_blocked(self):
+        sheet = f'(sheet (uuid "{UUID}") (property "Sheetfile" "Missing.kicad_sch"))'
+        self.sch.write_text(self.sch.read_text().replace("(sheet_instances", f"{sheet} (sheet_instances"))
+        self.rejects("missing, external or recursive sheet")
+
+    def test_repeated_sheet_checks_each_instance(self):
+        second = UUID[:-1] + "3"
+        path = f'(path "/{UUID}/{second}" (reference "R2") (unit 1) (variant (name "Lab") ' \
+               '(field (name "Part Revision") (value "99"))))'
+        child = self.sch.read_text().replace(f'(path "/{UUID}"', f'{path} (path "/{UUID}/{UUID}"')
+        self.sch.with_name("Child.kicad_sch").write_text(child)
+        sheets = "".join(f'(sheet (uuid "{uid}") (property "Sheetfile" "Child.kicad_sch"))'
+                         for uid in (UUID, second))
+        self.sch.write_text(f'(kicad_sch (uuid "{UUID}") (lib_symbols) {sheets})')
+        self.rejects("Child.kicad_sch:R2 Lab: unverified")
+
+    def test_hand_assembly_and_purchasing_selection(self):
+        path = self.board / "assembly/parts.json"
+        item = {"reference": "A1", "part_id": "HLUPV-FIXTURE", "revision": 1}
+        path.write_text(json.dumps([item]))
+        self.commit()
+        verify_board(self.board)
+        path.write_text(json.dumps([item | {"mpn": "NotApproved", "manufacturer": "Unknown"}]))
+        self.rejects("unapproved manufacturer")
+
+    def test_missing_assembly_declaration_is_blocked(self):
+        (self.board / "assembly/parts.json").unlink()
+        self.rejects("commit assembly/parts.json")
+
+    def test_project_cannot_redirect_verified_library(self):
+        path = self.project.parent / "sym-lib-table"
+        path.write_text(path.read_text().replace("ecad-library/", "other/"))
+        self.rejects("project-local")
+
+    def test_power_symbol_needs_a_recognized_nonphysical_definition(self):
+        definition = '(symbol "power:GND" (power global))'
+        power = f"""(symbol (lib_id "power:GND") (property "Reference" "#PWR01")
+          (instances (project "Board" (path "/{UUID}" (reference "#PWR01") (unit 1)))))"""
+        source = self.sch.read_text().replace("(lib_symbols", f"(lib_symbols {definition}")
+        self.sch.write_text(source.replace("(sheet_instances", f"{power} (sheet_instances"))
+        self.commit()
+        verify_board(self.board)
+        self.sch.write_text(self.sch.read_text().replace("(power global)", ""))
+        self.rejects("incomplete physical symbol")
+
+    @unittest.skipUnless(shutil.which("kicad-cli"), "KiCad CLI is not installed")
+    def test_kicad_reads_synthetic_board(self):
+        config = str(self.board / "config")
+        env = dict(os.environ, KICAD_CONFIG_HOME=config, XDG_CONFIG_HOME=config)
+        for kind, source in (("sch", self.sch), ("pcb", self.pcb)):
+            output = self.board / f"{kind}.json"
+            subprocess.run(["kicad-cli", kind, "erc" if kind == "sch" else "drc",
+                            "--format", "json", "-o", output, source], env=env, check=True, timeout=30)
+            report = json.loads(output.read_text())
+            self.assertEqual(report["source"], source.name)
+            for section in report.get("sheets", [report]):
+                self.assertEqual(section["violations"], [])
+
+
+class PublicationTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("jq"), "jq is not installed")
+    def test_release_gate_requires_the_imported_rules(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        query = re.search(r"jq -se '(.*?)' >/dev/null", workflow, re.S).group(1)
+        settings = json.loads((ROOT / ".github/rulesets/main.json").read_text())
+        self.assertEqual(settings["bypass_actors"], [])
+        self.assertEqual(settings["enforcement"], "active")
+        rules = settings["rules"]
+        for removed in [None, *rules]:
+            remaining = [rule for rule in rules if rule != removed]
+            result = subprocess.run(["jq", "-se", query], input=json.dumps(remaining),
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode == 0, removed is None, removed)
+
+    @patch("tools.approval.run")
+    def test_only_stable_immutable_publications_are_eligible(self, run):
+        release = {"tag_name": TAG, "immutable": True, "draft": False, "prerelease": False}
+        with tempfile.TemporaryDirectory() as scratch:
+            for change in ({"immutable": False}, {"draft": True}, {"prerelease": True}, {"tag_name": "other"}):
+                run.return_value = json.dumps(release | change)
+                with self.assertRaisesRegex(ValueError, "immutable"):
+                    approval.published_manifest(TAG, "a" * 40, Path(scratch))
+            run.return_value = json.dumps(release)
+            (Path(scratch) / approval.MANIFEST).write_bytes(b"manifest")
+            self.assertEqual(approval.published_manifest(TAG, "a" * 40, Path(scratch)), b"manifest")
+            self.assertIn("refs/heads/main", run.call_args.args)
+            self.assertIn("a" * 40, run.call_args.args)
+            self.assertIn("Hyperloop-UPV/ecad-library/.github/workflows/release.yml", run.call_args.args)

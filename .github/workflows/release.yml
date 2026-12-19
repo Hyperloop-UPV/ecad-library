@@ -7,6 +7,10 @@ on:
         description: Release version (vMAJOR.MINOR.PATCH)
         required: true
         type: string
+      publish:
+        description: Publish an immutable release (leave unchecked to test setup)
+        default: false
+        type: boolean
 
 concurrency:
   group: ecad-library-release
@@ -27,9 +31,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APPROVED_RELEASES_ENABLED: ${{ vars.APPROVED_RELEASES_ENABLED }}
+          PUBLISH: ${{ inputs.publish }}
         run: |
-          if [ "$APPROVED_RELEASES_ENABLED" != "true" ] || [ ! -s .github/CODEOWNERS ]; then
-            echo "Configure CODEOWNERS, branch rules and release immutability first; see README."
+          set -o pipefail
+          if [ "$(cat .github/CODEOWNERS)" != '* @Hyperloop-UPV/ecad-reviewers' ]; then
+            echo "Expected the ECAD reviewer team to own every file."
             exit 1
           fi
           gh api "repos/$GITHUB_REPOSITORY/codeowners/errors" -f ref="$GITHUB_SHA" --method GET \
@@ -39,14 +45,20 @@ jobs:
             | any(.[]; .type == "pull_request" and
                 .parameters.require_code_owner_review and
                 .parameters.dismiss_stale_reviews_on_push and
+                .parameters.require_last_push_approval and
                 .parameters.required_approving_review_count >= 1)
               and any(.[]; .type == "required_status_checks" and
-                any(.parameters.required_status_checks[]; .context == "Validate library"))
+                .parameters.strict_required_status_checks_policy and
+                any(.parameters.required_status_checks[];
+                  .context == "Validate library" and .integration_id == 15368))
               and any(.[]; .type == "non_fast_forward")
               and any(.[]; .type == "deletion")
           ' >/dev/null; then
-            echo "Active main rules must require code-owner review, dismiss stale approvals,"
-            echo "require Validate library, and block force pushes and deletion."
+            echo "Missing main protections. Import .github/rulesets/main.json and activate it."
+            exit 1
+          fi
+          if [ "$PUBLISH" = "true" ] && [ "$APPROVED_RELEASES_ENABLED" != "true" ]; then
+            echo "Confirm immutable releases and repository protection before enabling publication."
             exit 1
           fi
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -61,29 +73,41 @@ jobs:
           uv run --locked python -m unittest discover -s tests -v
           uv run --locked python tools/library.py manifest --release-tag "$RELEASE_TAG"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: inputs.publish
         with:
           name: parts-manifest
           path: dist/parts-manifest.json
           if-no-files-found: error
 
   publish:
+    if: inputs.publish
     needs: prepare
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
           name: parts-manifest
           path: staged
-      - name: Tag the validated commit and publish its manifest
+      - name: Check manifest identity
         env:
-          GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           jq -e --arg sha "$GITHUB_SHA" --arg tag "$RELEASE_TAG" \
             '.source_commit == $sha and .release_tag == $tag' \
             staged/parts-manifest.json >/dev/null
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: staged/parts-manifest.json
+          create-storage-record: false
+      - name: Tag the validated commit and publish its manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
           ref_path="repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG"
           if ! pinned_sha="$(gh api "$ref_path" --jq '.object.sha' 2>/dev/null)"; then
             pinned_sha="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
