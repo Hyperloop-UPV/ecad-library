@@ -1,0 +1,41 @@
+name: Board parts
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  verify:
+    name: Verified parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the board without fetching PR-supplied dependencies
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: board
+          persist-credentials: false
+          submodules: false
+      - name: Check out the independently pinned verifier
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: Hyperloop-UPV/ecad-library
+          ref: 1d6866de01e60c537b7b973ad1b2d52c47bfe888
+          path: checker
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          python-version: "3.12"
+          enable-cache: false
+      - name: Verify the release, schematic, PCB and assembly items
+        working-directory: checker
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv run --locked python -m tools.verify_board ../board
