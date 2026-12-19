@@ -11,7 +11,7 @@ from unittest.mock import patch
 from test_library import FIXTURE, FOOTPRINT, SYMBOL, commit_fixture, git
 from tools import approval
 from tools.library import ROOT, link_project, release_manifest
-from tools.verify_board import verify_board
+from tools.verify_board import check_library_sources, verify_board
 
 TAG = "v1.2.3"
 UUID = "55555555-0000-4000-8000-000000000001"
@@ -69,7 +69,7 @@ class BoardTest(unittest.TestCase):
         fixture_design(self.project)
         self.upstream = root / "upstream"
         shutil.copytree(FIXTURE, self.upstream)
-        shutil.copytree(ROOT / "kicad", self.upstream / "kicad")
+        shutil.copytree(ROOT / "templates/board", self.upstream / "templates/board")
         self.sha = commit_fixture(self.upstream)
         git(self.upstream, "tag", TAG)
         self.manifest = release_manifest(self.upstream, TAG)
@@ -182,7 +182,37 @@ class BoardTest(unittest.TestCase):
     def test_project_cannot_redirect_verified_library(self):
         path = self.project.parent / "sym-lib-table"
         path.write_text(path.read_text().replace("ecad-library/", "other/"))
-        self.rejects("project-local")
+        self.rejects("register only HLUPV_Parts")
+
+    def test_extra_library_is_blocked_even_if_no_parts_use_it(self):
+        path = self.project.parent / "fp-lib-table"
+        extra = '(lib (name "Other")(type "KiCad")(uri "${KIPRJMOD}/extra.pretty"))'
+        path.write_text(path.read_text().rstrip()[:-1] + extra + ")")
+        self.rejects("register only HLUPV_Footprints")
+        self.published.assert_not_called()
+
+    def test_unregistered_board_owned_symbol_is_blocked(self):
+        (self.board / "extra.kicad_sym").write_bytes((FIXTURE / SYMBOL).read_bytes())
+        self.rejects("component definitions belong in ecad-library")
+        self.published.assert_not_called()
+
+    def test_board_cannot_store_component_libraries_or_catalogue_records(self):
+        tables = {self.project.parent / name for name in ("fp-lib-table", "sym-lib-table")}
+        for name in ("design/test.KICAD_MOD", "old.pretty/.gitkeep", "x.kicad_symdir/README",
+                     "parts/HLUPV-FIXTURE/1.json", "other.kicad_dbl", "backup/sym-lib-table"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "component definitions|unexpected"):
+                check_library_sources(self.board, self.project, tables | {self.board / name})
+        model = self.board / "simulation.lib"
+        model.write_text("* SPICE model")
+        check_library_sources(self.board, self.project, tables | {model})
+        model.write_text("EESchema-LIBRARY Version 2.4")
+        with self.assertRaisesRegex(ValueError, "legacy component libraries"):
+            check_library_sources(self.board, self.project, tables | {model})
+
+    def test_disabled_mapping_is_rejected(self):
+        path = self.project.parent / "sym-lib-table"
+        path.write_text(path.read_text().replace('(options "")', "(disabled)"))
+        self.rejects("keep HLUPV_Parts enabled")
 
     def test_power_symbol_needs_a_recognized_nonphysical_definition(self):
         definition = '(symbol "power:GND" (power global))'

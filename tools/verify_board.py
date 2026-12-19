@@ -10,7 +10,7 @@ from pathlib import Path
 import sexpdata
 
 from tools.approval import board_pin, run, verify_release
-from tools.library import LIBRARY_TABLES, ROOT, forms, read_asset, read_kicad, table_field
+from tools.library import LIBRARY_TABLES, check_table, forms, read_asset, read_kicad
 
 
 def one(node, name):
@@ -58,7 +58,7 @@ def pin_signature(symbol):
 
 
 def pad_signature(footprint):
-    """Compare local pad geometry after undoing PCB placement and side changes."""
+    """Compare pad geometry after undoing PCB placement and side changes."""
     flipped = one(footprint, "layer")[1] == "B.Cu"
     placement = forms(footprint, "at")
     rotation = placement[0][3] if placement and len(placement[0]) > 3 else 0
@@ -108,18 +108,27 @@ class Catalogue:
         return entry, symbol, footprint
 
 
-def check_tables(project):
-    for name in LIBRARY_TABLES:
-        table = project.parent / name
-        kind = name.replace("-", "_")
-        expected = one(read_kicad((ROOT / "kicad" / name).read_bytes(), kind, name), "lib")
-        nickname = table_field(expected, "name", name)
-        entries = forms(read_kicad(table.read_bytes(), kind, table), "lib")
-        matches = [e for e in entries if table_field(e, "name", table) == nickname]
-        if (len(matches) != 1 or forms(matches[0], "disabled")
-                or any(table_field(matches[0], k, table) != table_field(expected, k, name)
-                       for k in ("uri", "type"))):
-            raise ValueError(f"{table}: expected the project-local {nickname} submodule entry")
+def check_library_sources(board, project, paths):
+    # Git lists the submodule as one entry. Its shared assets are never board files.
+    tables = {project.parent / name for name in LIBRARY_TABLES}
+    for path in sorted(paths):
+        relative = path.relative_to(board)
+        suffix = path.suffix.lower()
+        if path.name.lower() in LIBRARY_TABLES and path not in tables:
+            raise ValueError(f"{relative}: unexpected KiCad library table")
+        if (suffix in {".kicad_sym", ".kicad_mod", ".kicad_dbl", ".kicad_httplib"}
+                or any(part.lower().endswith((".pretty", ".kicad_symdir")) for part in relative.parts)
+                or re.search(r"(^|/)parts/HLUPV-[^/]+/[0-9]+\.json$", relative.as_posix(), re.I)):
+            raise ValueError(f"{relative}: component definitions belong in ecad-library")
+        # SPICE models can also use .lib. Identify legacy KiCad files by their headers.
+        if suffix in {".lib", ".mod"} and path.is_file():
+            with path.open("rb") as stream:
+                if stream.read(64).startswith((b"EESchema-LIBRARY", b"PCBNEW-LibModule")):
+                    raise ValueError(f"{relative}: legacy component libraries are not allowed")
+    for table in sorted(tables):
+        if table not in paths:
+            raise ValueError(f"{table}: commit both KiCad library tables beside the project")
+        check_table(table)
 
 
 def schematic_parts(project, catalogue, sheets):
@@ -254,7 +263,7 @@ def verify_board(board):
     project = projects[0]
     if {p for p in paths if p.suffix == ".kicad_pcb"} != {project.with_suffix(".kicad_pcb")}:
         raise ValueError(f"{project}: expected one matching PCB")
-    check_tables(project)
+    check_library_sources(board, project, paths)
     library = project.parent / "ecad-library"
     manifest = verify_release(library, board_pin(board, project))
     catalogue = Catalogue(library, manifest)
