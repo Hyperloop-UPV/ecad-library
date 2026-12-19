@@ -1,43 +1,74 @@
 # Contributing components
 
-Search `parts/` for the manufacturer part number or purchasing specification
-first. Reuse an existing revision if it meets the design requirements.
+Use one full authoring clone of `Hyperloop-UPV/ecad-library` with local
+`main` aligned to `origin/main`. Install [Hardware Tools](https://github.com/Hyperloop-UPV/hardware-tooling)
+and set `HW_ECAD_LIBRARY` to the clone's absolute path. Keep edits here,
+including one-offs. Never author parts in a board submodule.
 
 ## Create a draft
 
-Work on a branch of `Hyperloop-UPV/ecad-library`. One designer can prepare
-and try the entire draft before requesting review.
+1. Search by specification or MPN with `hw part search`. Reuse an existing
+   revision if it expresses the requirement. Stock with a tighter tolerance
+   can satisfy a generic requirement without tightening the design.
+2. Use `hw symbol search` and `hw footprint search` to locate existing KiCad
+   assets. `hw part new --help` describes installed and downloaded inputs.
+   Preview with `--dry-run`. Confirm the selected geometry, then create the
+   draft. The command allocates a stable ID and writes a [record](schemas/part.schema.json).
+   Manual authors can start from [part.json](templates/part.json).
+3. For generic parts, set `purchase_spec` to the actual acceptance limits.
+   For an exact selection, include the manufacturer, order code and datasheet.
+   Give independently controlled manufacturer parts their own identities.
+   Document explicitly qualified alternatives; never infer equivalence from
+   package or nominal value alone.
+4. Finish the CAD and check the provenance of each asset, including source,
+   revision or digest, modifications and redistribution license. This is a
+   public repository. Inspect downloaded assets before sharing them.
 
-1. Choose a stable `HLUPV-…` ID. Copy [part.json](templates/part.json) to
-   `parts/<part-id>/1.json` and complete the [record](schemas/part.schema.json).
-   List the preferred manufacturer and exact order code first, followed by
-   interchangeable alternatives. Include the datasheet. For a generic part,
-   `purchase_spec` can specify the ratings, tolerances, package and other
-   selection criteria instead of naming a manufacturer.
-2. Reuse a suitable footprint or add one to `footprints/HLUPV_Footprints.pretty/`.
-   Check its dimensions, pad numbering, polarity and exposed pads against the
-   package drawing. Document any intentionally unmatched numbered pads in
-   `unrepresented_pads` with a reason for each.
-3. Save a standalone symbol in `symbols/HLUPV_Parts.kicad_symdir/`. Use
-   `<part-id>_R1` for the symbol name and `<part-id>_R1.kicad_sym` for the file.
-   Set `Part ID`, `Part Revision` and `Footprint` (`HLUPV_Footprints:<name>`).
-   Match `Datasheet`, `Manufacturer` and `MPN` to the preferred part when specified.
-4. Record the source, upstream revision where applicable, and license for each
-   asset. Follow the [KiCad Library Conventions](https://klc.kicad.org/).
+## Authoring standard
+
+Follow the [KiCad Library Conventions](https://klc.kicad.org/) for new
+geometry. Preserve imported graphics and layout when they are correct and
+readable. Verify every imported component against its engineering sources.
+
+**Symbols.** Save one standalone `<part-id>_R1.kicad_sym` in
+`symbols/HLUPV_Parts.kicad_symdir/`, with the same symbol name as the file
+stem. Set `Part ID`, `Part Revision` and `Footprint` (`HLUPV_Footprints:<name>`).
+Match `Datasheet`, `Manufacturer` and `MPN` to the preferred part when specified.
+Show the reference and value. Show critical ratings where useful. Keep pin
+connections on the 50 mil schematic grid, use correct ERC types and show
+power pins explicitly. Prefer a single MCU unit with GPIOs grouped by port.
+Preserve alternate functions; assign board-specific roles through net names.
+Separate genuinely independent units where that improves readability.
+
+**Footprints.** Select one footprint per part revision. Reuse compatible
+geometry in `footprints/HLUPV_Footprints.pretty/` across part IDs. Check
+pad numbering, pitch, dimensions, drills, exposed pads, paste, mask, polarity,
+origin, orientation, fabrication outline and closed courtyard. Document
+intentionally unmatched numbered pads in `unrepresented_pads`. Inherit board
+clearances unless a specific requirement justifies an override.
+
+**3D models.** Keep portable `${KICAD10_3DMODEL_DIR}` references for standard
+parts. For critical mechanical interfaces or custom models, verify the STEP
+geometry and placement against the drawing and control the model revision
+and license in the shared library. Avoid workstation-specific paths. The
+current snapshot and attestation cover the record, symbol and footprint;
+model files need separate review and explicit version control.
 
 ## Validate and review
 
-Install KiCad 10 and [uv](https://docs.astral.sh/uv/). Run from the library root:
+Use `hw part check <ID>` to validate a single draft independently of other
+work. [Try it on a board](docs/boards.md#try-a-draft). Run `hw part submit
+<ID>` to publish its history and open or update its PR. Several IDs produce
+separate PRs. Use `hw part share <ID>` to push without opening a PR.
+
+For manual Git work, keep each PR scoped to one part. Install KiCad 10 and
+[uv](https://docs.astral.sh/uv/). Run from a checkout of the individual PR:
 
 ```sh
 uv sync --locked
 uv run --locked python tools/library.py check --base origin/main
 uv run --locked python -m unittest discover -s tests -v
 ```
-
-Push the branch and open a PR. To try it in KiCad, [pin the draft commit on a
-board branch](docs/boards.md#try-a-draft). Keep all edits to reusable symbols,
-footprints and part records in the library PR.
 
 An independent member of `@Hyperloop-UPV/ecad-reviewers` checks the electrical
 pinout, land pattern, purchasing choices and provenance using the
