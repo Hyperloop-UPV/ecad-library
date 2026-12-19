@@ -11,7 +11,9 @@ git clone --recurse-submodules <board-repository-url>
 ```
 
 Open the board's `.kicad_pro` in KiCad. After pulling changes or switching
-branches, run `git submodule update --init --recursive` from the board repository.
+branches, use [Hardware Tools](https://github.com/Hyperloop-UPV/hardware-tooling)
+to run `hw library sync` from the board repository. A release-only checkout
+can also use `git submodule update --init --recursive`.
 
 KiCad reads two files beside the project: `sym-lib-table` points to the shared
 symbols and `fp-lib-table` points to the shared footprints. They map library
@@ -25,8 +27,8 @@ names to paths. KiCad stores placed instances in the schematic and PCB as usual.
 | [symbols/](symbols/) | One KiCad symbol per part revision |
 | [footprints/](footprints/) | Footprints shared across compatible parts |
 
-Need a new part? [Create a draft here](CONTRIBUTING.md) and try its commit
-on a board branch. An independent reviewer approves the library change.
+Need a new part? [Create a draft here](CONTRIBUTING.md) and try it with
+`hw library add` on a board branch. An independent reviewer approves the library change.
 The board must pin a published release containing the part before it can merge.
 
 ## Guides

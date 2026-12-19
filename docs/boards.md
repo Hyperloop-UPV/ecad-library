@@ -36,30 +36,43 @@ component, including a one-off or a draft, in `ecad-library`.
 ## Update the library
 
 Choose a [published release](https://github.com/Hyperloop-UPV/ecad-library/releases).
-From the project directory, set `TAG` to that version and run:
+From the board repository, substitute its tag below. The command verifies
+release evidence and checks that every draft file matches the publication.
 
 ```sh
-git -C ecad-library fetch origin tag "$TAG"
-git -C ecad-library switch --detach "$TAG"
-git add -- ecad-library
+hw library update v0.2.0 --dry-run
+hw library update v0.2.0
+git diff --cached
 ```
 
-Update the placed symbols and footprints in KiCad where needed. Review and
-commit the pointer and design changes together in the board PR.
+If files changed during review, inspect the differences, rebuild the
+affected drafts and update placed instances in KiCad explicitly. Review
+and commit the staged pin, removal of the draft list and any design changes
+together. `hw library sync` restores the current pin without upgrading it.
 
 ## Try a draft
 
-Push the [library branch](../CONTRIBUTING.md) to `ecad-library`. On a draft
-board branch, set `BRANCH` to its name and run:
+Set `HW_ECAD_LIBRARY` to the separate [authoring clone](../CONTRIBUTING.md).
+Close KiCad. On a working board branch such as `develop`, substitute actual
+IDs or unique prefixes:
 
 ```sh
-git -C ecad-library fetch origin "$BRANCH"
-git -C ecad-library switch --detach FETCH_HEAD
-git add -- ecad-library
+hw library add 7M3K 2H8X
+hw library status
+hw library sync
 ```
 
-KiCad can now load the draft through the same tables. The board check will
-fail until you pin a published release containing the reviewed revision.
+`add` creates independent offline snapshots and writes `design/drafts.json`.
+Commit that list alongside the board edits. The release pin stays unchanged.
+KiCad uses the same tables. Preview files appear untracked in the submodule;
+make all changes in the authoring clone and repeat `add` to adopt them.
+`hw library remove <ID>` removes a dependency; it leaves placements intact.
+
+Before handing off, share the library commits through `hw part share` or
+`hw part submit`. A recipient needs those Git objects in their full library
+clone; fetch missing branches there and run `hw library sync` in the board.
+An offline commit hash alone cannot distribute files. Resolve all drafts
+before review into `main`, including unused entries.
 
 ## Enable Verified parts
 
