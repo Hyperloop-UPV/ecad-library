@@ -34,10 +34,3 @@ jobs:
           else
             uv run --locked python tools/library.py check
           fi
-      - name: Package a candidate
-        run: uv run --locked python tools/library.py bundle --source-commit "$GITHUB_SHA"
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: ecad-library-candidate
-          path: dist/ecad-library-candidate.zip
-          if-no-files-found: error

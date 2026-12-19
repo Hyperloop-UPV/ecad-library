@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import shutil
@@ -5,14 +6,27 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from zipfile import ZipFile
 
-from tools.library import FOOTPRINTS, ROOT, SYMBOLS, check_frozen_files, collect_library, link_project, write_bundle
+from tools.library import FOOTPRINTS, ROOT, SYMBOLS, check_frozen_files, collect_library, link_project, release_manifest
 
 FIXTURE = Path(__file__).parent / "fixtures/library"
 SYMBOL = SYMBOLS / "HLUPV-FIXTURE_R1.kicad_sym"
 FOOTPRINT = FOOTPRINTS / "Fixture_TwoPads.kicad_mod"
 RECORD = Path("parts/HLUPV-FIXTURE/1.json")
+
+
+def git(root, *args):
+    return subprocess.run(
+        ["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", *args],
+        cwd=root, capture_output=True, check=True, text=True,
+    ).stdout.strip()
+
+
+def commit_fixture(root):
+    git(root, "init")
+    git(root, "add", ".")
+    git(root, "commit", "-m", "Baseline")
+    return git(root, "rev-parse", "HEAD")
 
 
 class LibraryTest(unittest.TestCase):
@@ -23,47 +37,56 @@ class LibraryTest(unittest.TestCase):
         self.root = self.scratch / "library"
         shutil.copytree(FIXTURE, self.root)
 
-    def test_candidate_bundle_is_reproducible_and_scoped(self):
-        records, files = collect_library(self.root)
-        self.assertEqual(len(records), 1)
-        self.assertEqual(records[0]["symbol"], "HLUPV_Parts:HLUPV-FIXTURE_R1")
+    def test_manifest_identifies_commit_and_catalogue_files(self):
+        commit = commit_fixture(self.root)
+        data = release_manifest(self.root, "v1.2.3")
+        self.assertEqual(release_manifest(self.root, "v1.2.3"), data)
+        manifest = json.loads(data)
+        self.assertEqual(manifest["source_commit"], commit)
+        self.assertEqual(manifest["release_tag"], "v1.2.3")
+        self.assertNotIn("approval_status", manifest)
+        self.assertEqual(len(manifest["parts"]), 1)
+        self.assertEqual(manifest["parts"][0]["symbol"], "HLUPV_Parts:HLUPV-FIXTURE_R1")
+        self.assertEqual(manifest["files"], {
+            path.as_posix(): hashlib.sha256((self.root / path).read_bytes()).hexdigest()
+            for path in (RECORD, SYMBOL, FOOTPRINT)
+        })
 
-        one = self.scratch / "one.zip"
-        two = self.scratch / "two.zip"
-        for path in (one, two):
-            write_bundle(path, records, files, None)
-        self.assertEqual(one.read_bytes(), two.read_bytes())
-        with ZipFile(one) as archive:
-            manifest = json.loads(archive.read("ecad-library/parts-manifest.json"))
-            self.assertEqual(manifest["approval_status"], "candidate")
-            self.assertEqual(set(manifest["files"]), {p.as_posix() for p in (RECORD, SYMBOL, FOOTPRINT)})
-            self.assertNotIn("tests/", archive.namelist())
+    def test_manifest_requires_a_clean_checkout_and_release_version(self):
+        commit_fixture(self.root)
+        with self.assertRaisesRegex(ValueError, "release tag"):
+            release_manifest(self.root, "main")
+        (self.root / RECORD).write_text("{}")
+        with self.assertRaisesRegex(ValueError, "clean Git checkout"):
+            release_manifest(self.root, "v1.2.3")
 
     def test_production_catalogue_contains_no_test_parts(self):
         records, files = collect_library(ROOT)
         self.assertNotIn("HLUPV-FIXTURE", {record["part_id"] for record in records})
         self.assertFalse(any(path.is_relative_to("tests") for path in files))
 
-    def test_empty_bundle_materializes_both_kicad_libraries(self):
-        path = self.scratch / "empty.zip"
-        write_bundle(path, [], {}, None)
-        with ZipFile(path) as archive:
-            archive.extractall(self.scratch)
-        self.assertTrue((self.scratch / "ecad-library" / SYMBOLS).is_dir())
-        self.assertTrue((self.scratch / "ecad-library" / FOOTPRINTS).is_dir())
+    def test_recursive_clone_uses_pinned_library_after_upstream_changes(self):
+        shutil.copytree(ROOT / "kicad", self.root / "kicad")
+        pinned = commit_fixture(self.root)
+        board = self.scratch / "board"
+        board.mkdir()
+        project = board / "Board.kicad_pro"
+        project.write_text("{}")
+        git(board, "init")
+        git(board, "-c", "protocol.file.allow=always", "submodule", "add", str(self.root), "ecad-library")
+        link_project(project, board / "ecad-library")
+        git(board, "add", ".")
+        git(board, "commit", "-m", "Pin library")
+        git(self.root, "commit", "--allow-empty", "-m", "Newer library commit")
 
-    def test_release_manifest_matches_the_archive(self):
-        records, files = collect_library(self.root)
-        path = self.scratch / "release.zip"
-        commit = "b" * 40
-        write_bundle(path, records, files, commit, "v1.2.3")
-        manifest = path.with_name("parts-manifest.json").read_bytes()
-        with ZipFile(path) as archive:
-            self.assertEqual(archive.read("ecad-library/parts-manifest.json"), manifest)
-        data = json.loads(manifest)
-        self.assertEqual(data["approval_status"], "approved")
-        self.assertEqual(data["source_commit"], commit)
-        self.assertEqual(data["release_tag"], "v1.2.3")
+        fresh = self.scratch / "fresh board"
+        git(self.scratch, "-c", "protocol.file.allow=always", "clone", "--recurse-submodules", str(board), str(fresh))
+        library = fresh / "ecad-library"
+        self.assertEqual(git(library, "rev-parse", "HEAD"), pinned)
+        for table, asset in (("sym-lib-table", SYMBOL), ("fp-lib-table", FOOTPRINT)):
+            self.assertIn("${KIPRJMOD}/ecad-library/" + asset.parent.as_posix(), (fresh / table).read_text())
+            self.assertTrue((library / asset).is_file())
+        self.assertEqual(git(fresh, "status", "--porcelain"), "")
 
     def test_record_cannot_mark_itself_verified(self):
         path = self.root / RECORD
@@ -86,34 +109,21 @@ class LibraryTest(unittest.TestCase):
             collect_library(self.root)
 
     def test_existing_asset_cannot_change(self):
-        def git(*args):
-            return subprocess.run(
-                ["git", *args], cwd=self.root, capture_output=True, check=True, text=True,
-            )
-
-        git("init")
-        git("add", ".")
-        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-m", "Baseline")
+        commit_fixture(self.root)
         check_frozen_files(self.root, "HEAD")
         (self.root / FOOTPRINT).write_text("(changed)")
         with self.assertRaisesRegex(ValueError, "immutable"):
             check_frozen_files(self.root, "HEAD")
 
     @unittest.skipUnless(shutil.which("kicad-cli"), "KiCad CLI is not installed")
-    def test_candidate_assets_render_in_kicad(self):
-        records, files = collect_library(self.root)
-        path = self.scratch / "kicad.zip"
-        write_bundle(path, records, files, None)
-        with ZipFile(path) as archive:
-            archive.extractall(self.scratch)
-        bundle = self.scratch / "ecad-library"
+    def test_native_assets_render_in_kicad(self):
         config = self.scratch / "config"
         env = dict(os.environ, KICAD_CONFIG_HOME=str(config), XDG_CONFIG_HOME=str(config))
         for command, source in (("sym", SYMBOLS), ("fp", FOOTPRINTS)):
             output = self.scratch / command
             output.mkdir()
             result = subprocess.run(
-                ["kicad-cli", command, "export", "svg", "-o", str(output), str(bundle / source)],
+                ["kicad-cli", command, "export", "svg", "-o", str(output), str(self.root / source)],
                 cwd=self.scratch, env=env, capture_output=True, text=True, timeout=30,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

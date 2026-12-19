@@ -1,8 +1,8 @@
 # Hyperloop UPV ECAD library
 
 Shared part revisions and native KiCad assets for Hyperloop UPV. The catalogue
-starts empty. The only sample component is synthetic test data under `tests/`;
-it never enters the library package.
+starts empty. The synthetic component under `tests/` stays outside the
+catalogue and the libraries that KiCad loads.
 
 ## Structure
 
@@ -12,7 +12,7 @@ it never enters the library package.
 | `symbols/HLUPV_Parts.kicad_symdir/` | KiCad 10 unpacked symbol library. One standalone, atomic symbol per part revision. |
 | `footprints/HLUPV_Footprints.pretty/` | Reusable native footprints. Several part revisions can reference the same footprint. |
 | `kicad/` | Project-local symbol and footprint table entries. |
-| `schemas/`, `templates/`, `tools/` | Part record schema, authoring template, validation, and candidate packaging. |
+| `schemas/`, `templates/`, `tools/` | Part schema, authoring template, project setup, validation, and release manifest generation. |
 
 [CERN's KiCad library](https://gitlab.com/ohwr/cern-kicad-libs) is a useful
 reference for keeping component records distinct from reusable CAD geometry.
@@ -28,7 +28,19 @@ Use a **Git submodule** beside the board's `.kicad_pro`. The board repository
 records the exact library commit, so designers and CI open the same symbols
 and footprints. KiCad uses `${KIPRJMOD}` paths in project-local tables.
 
-One-time setup in a board repo, from the directory containing the `.kicad_pro`
+### Open an existing board
+
+```sh
+git clone --recurse-submodules <board-repo-url>
+```
+
+Open the `.kicad_pro` in KiCad. After pulling changes or switching branches,
+run `git submodule update --init --recursive` to restore the recorded commit.
+Board CI can use `submodules: recursive` with `actions/checkout`.
+
+### Set up a new board
+
+Run once with [uv](https://docs.astral.sh/uv/) from the directory containing the `.kicad_pro`
 (replace `Board.kicad_pro` with the actual name):
 
 ```sh
@@ -41,12 +53,8 @@ Commit the Git submodule pointer, `.gitmodules`, and both project library
 tables in the board PR. `link-project` preserves other libraries in the tables,
 leaves global libraries alone, and stops if a Hyperloop nickname already
 points elsewhere. Running it again with the same setup changes nothing.
-If you previously extracted a ZIP to `ecad-library/`, move that copy aside
-before adding the submodule. The original project table entries can stay.
 
-After that, use `git clone --recurse-submodules <board-repo-url>`, or run
-`git submodule update --init --recursive` in an existing checkout. Board CI can
-use `submodules: recursive` with `actions/checkout`. Open the project as usual.
+### Update a board's library
 
 For regular board PRs, pin the submodule to the commit of a **published
 approved library release**. To upgrade, fetch the selected tag and check it
@@ -62,11 +70,13 @@ git add -- ecad-library
 release, the empty library checkout is suitable for testing project setup.
 To try a draft part, pin its pushed library PR commit in a draft board branch.
 Update that dependency to the approved release before merging the board PR.
-Git identifies a library commit; it does not certify that the commit is approved.
-Board CI will enforce that gate by comparing its pin with the manifest from the
-canonical repository's published immutable release.
+The planned `Verified parts` check will compare the board's pin and physical
+parts against `parts-manifest.json` from an immutable release of
+`Hyperloop-UPV/ecad-library`. The manifest lists the tag, source commit, part
+revisions, and SHA-256 digests of their records and CAD files. A local manifest
+or a Git tag alone cannot establish approval.
 
-## Local checks and archival bundles
+## Local checks
 
 Install KiCad 10 and [uv](https://docs.astral.sh/uv/). From this repo:
 
@@ -74,13 +84,7 @@ Install KiCad 10 and [uv](https://docs.astral.sh/uv/). From this repo:
 uv sync --locked
 uv run --locked python tools/library.py check
 uv run --locked python -m unittest discover -s tests -v
-uv run --locked python tools/library.py bundle
 ```
-
-The optional `dist/ecad-library-candidate.zip` is a standalone snapshot for
-review and offline archives. Day-to-day KiCad use takes its files directly
-from the pinned Git checkout. Passing validation or packaging a candidate
-does not verify a part.
 
 ## Add a draft
 
@@ -124,7 +128,7 @@ added as independently validated inputs when the library has its first users.
    the variable is the maintainer's confirmation that setup is complete.
 4. Run **Publish ECAD library** from `main` with an unused `vMAJOR.MINOR.PATCH`
    version. The workflow rechecks active rules, validates the selected commit,
-   stages the ZIP and standalone `parts-manifest.json`, then publishes from a
-   separate job. It verifies immutability after publication. An unpublished
-   tag or a draft release is not approval evidence; if an upload is interrupted,
-   inspect the draft assets and commit before publishing or use a new version.
+   and generates `parts-manifest.json` from the clean checkout. A separate job
+   checks the commit and tag, publishes the manifest, and verifies release
+   immutability. If publication is interrupted, inspect the draft manifest and
+   tag before retrying.

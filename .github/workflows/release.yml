@@ -53,20 +53,17 @@ jobs:
         with:
           version: "0.13.15"
           python-version: "3.12"
-      - name: Validate and stage release files
+      - name: Validate and generate the parts manifest
         env:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           uv sync --locked
           uv run --locked python -m unittest discover -s tests -v
-          uv run --locked python tools/library.py bundle --output dist/ecad-library.zip \
-            --source-commit "$GITHUB_SHA" --release-tag "$RELEASE_TAG"
+          uv run --locked python tools/library.py manifest --release-tag "$RELEASE_TAG"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
-          name: staged-ecad-release
-          path: |
-            dist/ecad-library.zip
-            dist/parts-manifest.json
+          name: parts-manifest
+          path: dist/parts-manifest.json
           if-no-files-found: error
 
   publish:
@@ -77,15 +74,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
         with:
-          name: staged-ecad-release
+          name: parts-manifest
           path: staged
-      - name: Publish the exact staged commit and assets
+      - name: Tag the validated commit and publish its manifest
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           jq -e --arg sha "$GITHUB_SHA" --arg tag "$RELEASE_TAG" \
-            '.source_commit == $sha and .release_tag == $tag and .approval_status == "approved"' \
+            '.source_commit == $sha and .release_tag == $tag' \
             staged/parts-manifest.json >/dev/null
           ref_path="repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG"
           if ! pinned_sha="$(gh api "$ref_path" --jq '.object.sha' 2>/dev/null)"; then
@@ -96,7 +93,7 @@ jobs:
             echo "Refusing to publish: $RELEASE_TAG already refers to a different commit."
             exit 1
           fi
-          gh release create "$RELEASE_TAG" staged/ecad-library.zip staged/parts-manifest.json \
+          gh release create "$RELEASE_TAG" staged/parts-manifest.json \
             --verify-tag --repo "$GITHUB_REPOSITORY" --title "ECAD library $RELEASE_TAG" \
             --notes "Approved catalogue for library commit $GITHUB_SHA. Use the tag to update board submodules."
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" \

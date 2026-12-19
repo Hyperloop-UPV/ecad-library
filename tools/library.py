@@ -1,4 +1,4 @@
-"""Validate, link, and package the native KiCad library."""
+"""Validate the KiCad library, link board projects, and generate release manifests."""
 
 import argparse
 import hashlib
@@ -8,7 +8,6 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 import sexpdata
 from jsonschema import Draft202012Validator
@@ -122,8 +121,7 @@ def collect_library(root):
     schema = json.loads((ROOT / "schemas/part.schema.json").read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
     records = []
-    files = {}
-    referenced_assets = set()
+    digests = {}
     footprint_names = {}
 
     for path in sorted((root / "parts").rglob("*.json")):
@@ -151,8 +149,9 @@ def collect_library(root):
         footprint_data = read_asset(root, footprint_path)
         inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data)
 
-        files.update({relative: raw, symbol_path: symbol_data, footprint_path: footprint_data})
-        referenced_assets.update((symbol_path, footprint_path))
+        digests[relative] = hashlib.sha256(raw).hexdigest()
+        digests[symbol_path] = hashlib.sha256(symbol_data).hexdigest()
+        digests[footprint_path] = hashlib.sha256(footprint_data).hexdigest()
         records.append({
             "part_id": part_id,
             "revision": revision,
@@ -165,9 +164,9 @@ def collect_library(root):
     for directory, extension in ((Path("symbols"), "*.kicad_sym"), (Path("footprints"), "*.kicad_mod")):
         for path in sorted((root / directory).rglob(extension)):
             relative = path.relative_to(root)
-            if relative not in referenced_assets:
+            if relative not in digests:
                 raise ValueError(f"{relative}: no catalogue revision references this file")
-    return records, files
+    return records, digests
 
 
 def check_frozen_files(root, base):
@@ -256,38 +255,20 @@ def link_project(project, library=ROOT):
     return list(changes)
 
 
-def write_bundle(path, records, files, source_commit, release_tag=None):
-    manifest = {
+def release_manifest(root, release_tag):
+    if not RELEASE_VERSION.fullmatch(release_tag):
+        raise ValueError("expected a release tag in vMAJOR.MINOR.PATCH form")
+    if subprocess.check_output(["git", "status", "--porcelain"], cwd=root):
+        raise ValueError("a release manifest requires a clean Git checkout")
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+    records, digests = collect_library(root)
+    return json_bytes({
         "schema_version": 1,
-        "approval_status": "approved" if release_tag else "candidate",
-        "source_commit": source_commit,
+        "release_tag": release_tag,
+        "source_commit": commit,
         "parts": records,
-        "files": {
-            entry.as_posix(): hashlib.sha256(data).hexdigest()
-            for entry, data in files.items()
-        },
-    }
-    if release_tag:
-        manifest["release_tag"] = release_tag
-    manifest_data = json_bytes(manifest)
-    entries = {f"ecad-library/{entry.as_posix()}": data for entry, data in files.items()}
-    entries["ecad-library/parts-manifest.json"] = manifest_data
-    for directory in (SYMBOLS, FOOTPRINTS):
-        entries[f"ecad-library/{directory.as_posix()}/"] = b""
-    for name in LIBRARY_TABLES:
-        entries[f"project-library-tables/{name}"] = (ROOT / "kicad" / name).read_bytes()
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=path.parent) as scratch:
-        candidate = Path(scratch) / path.name
-        with ZipFile(candidate, "w") as archive:
-            for name, data in sorted(entries.items()):
-                archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
-        candidate.replace(path)
-        if release_tag:
-            catalogue = Path(scratch) / "parts-manifest.json"
-            catalogue.write_bytes(manifest_data)
-            catalogue.replace(path.with_name(catalogue.name))
+        "files": {path.as_posix(): digest for path, digest in digests.items()},
+    })
 
 
 def main():
@@ -297,10 +278,8 @@ def main():
     check.add_argument("--base", help="also check that entries in this Git commit have not changed")
     link = commands.add_parser("link-project", help="register this submodule in a board's local KiCad tables")
     link.add_argument("project", type=Path, help="path to the board's .kicad_pro file")
-    bundle = commands.add_parser("bundle", help="validate and package a snapshot for archiving")
-    bundle.add_argument("--output", type=Path, default=Path("dist/ecad-library-candidate.zip"))
-    bundle.add_argument("--source-commit", help="full commit ID of a clean CI checkout")
-    bundle.add_argument("--release-tag", help="release workflow only; also write a standalone catalogue manifest")
+    manifest = commands.add_parser("manifest", help="generate parts-manifest.json from a clean Git checkout")
+    manifest.add_argument("--release-tag", required=True, help="release version (vMAJOR.MINOR.PATCH)")
     args = parser.parse_args()
 
     try:
@@ -312,20 +291,17 @@ def main():
                 print("The project library tables already contain the library.")
             return 0
 
-        records, files = collect_library(ROOT)
         if args.command == "check":
+            records, _ = collect_library(ROOT)
             if args.base:
                 check_frozen_files(ROOT, args.base)
             print(f"Validated {len(records)} part revision(s).")
         else:
-            if args.source_commit and not re.fullmatch(r"[a-f0-9]{40}", args.source_commit):
-                raise ValueError("--source-commit must be a full Git commit ID")
-            if args.release_tag and not (args.source_commit and RELEASE_VERSION.fullmatch(args.release_tag)):
-                raise ValueError("a release needs --source-commit and a release tag in vMAJOR.MINOR.PATCH form")
-            if args.release_tag and args.output.name == "parts-manifest.json":
-                raise ValueError("the ZIP filename must differ from parts-manifest.json")
-            write_bundle(args.output, records, files, args.source_commit, args.release_tag)
-            print(f"Packaged {len(records)} part revision(s) in {args.output}.")
+            data = release_manifest(ROOT, args.release_tag)
+            output = ROOT / "dist/parts-manifest.json"
+            output.parent.mkdir(exist_ok=True)
+            output.write_bytes(data)
+            print(f"Wrote {output}.")
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"Library check failed: {error}", file=sys.stderr)
         return 1
