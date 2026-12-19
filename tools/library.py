@@ -17,7 +17,10 @@ SYMBOL_LIBRARY = "HLUPV_Parts"
 FOOTPRINT_LIBRARY = "HLUPV_Footprints"
 SYMBOLS = Path("symbols") / f"{SYMBOL_LIBRARY}.kicad_symdir"
 FOOTPRINTS = Path("footprints") / f"{FOOTPRINT_LIBRARY}.pretty"
-LIBRARY_TABLES = ("sym-lib-table", "fp-lib-table")
+LIBRARY_TABLES = {
+    "sym-lib-table": (SYMBOL_LIBRARY, SYMBOLS),
+    "fp-lib-table": (FOOTPRINT_LIBRARY, FOOTPRINTS),
+}
 RELEASE_VERSION = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 FROZEN_PATHS = (
     ":(glob)parts/**/*.json",
@@ -193,6 +196,30 @@ def table_field(entry, name, table):
     return fields[0][1]
 
 
+def check_table(table, *, allow_empty=False):
+    """Validate the shared library mapping, independent of KiCad's formatting."""
+    nickname, directory = LIBRARY_TABLES[table.name]
+    root = read_kicad(table.read_bytes(), table.name.replace("-", "_"), table)
+    if any(not isinstance(item, list) or not item or str(item[0]) not in {"version", "lib"}
+           for item in root[1:]):
+        raise ValueError(f"{table}: unexpected library table entry")
+    entries = forms(root, "lib")
+    if allow_empty and not entries:
+        return False
+    expected_uri = f"${{KIPRJMOD}}/ecad-library/{directory.as_posix()}"
+    if (len(entries) != 1
+            or table_field(entries[0], "name", table) != nickname
+            or table_field(entries[0], "type", table) != "KiCad"
+            or table_field(entries[0], "uri", table) != expected_uri):
+        raise ValueError(f"{table}: register only {nickname} at {expected_uri}")
+    entry = entries[0]
+    if (any(not isinstance(item, list) or not item
+            or str(item[0]) not in {"name", "type", "uri", "options", "descr"} for item in entry[1:])
+            or (forms(entry, "options") and table_field(entry, "options", table))):
+        raise ValueError(f"{table}: keep {nickname} enabled with default options")
+    return True
+
+
 def link_project(project, library=ROOT):
     project = project.resolve()
     if project.suffix != ".kicad_pro" or not project.is_file():
@@ -205,44 +232,11 @@ def link_project(project, library=ROOT):
         destination = project.parent / name
         if destination.is_symlink():
             raise ValueError(f"{destination}: refusing to replace a symlink")
-        root_name = name.replace("-", "_")
-        source = library / "kicad" / name
-        source_data = source.read_bytes()
-        incoming = forms(read_kicad(source_data, root_name, source), "lib")
-        if not destination.exists():
-            changes[destination] = source_data
+        if destination.exists() and check_table(destination, allow_empty=True):
             continue
-
-        original = destination.read_bytes()
-        existing = forms(read_kicad(original, root_name, destination), "lib")
-        by_name = {}
-        for entry in existing:
-            nickname = table_field(entry, "name", destination)
-            if nickname in by_name:
-                raise ValueError(f"{destination}: duplicate nickname {nickname!r}")
-            by_name[nickname] = entry
-
-        additions = []
-        for entry in incoming:
-            nickname = table_field(entry, "name", source)
-            current = by_name.get(nickname)
-            if current is None:
-                additions.append(sexpdata.dumps(entry))
-            elif any(
-                table_field(current, field, destination) != table_field(entry, field, source)
-                for field in ("type", "uri")
-            ):
-                raise ValueError(f"{destination}: {nickname!r} already points to a different library")
-        if additions:
-            # Keep unrelated entries, formatting and line endings as they were.
-            close = len(original.rstrip()) - 1
-            if close < 0 or original[close:close + 1] != b")":
-                raise ValueError(f"{destination}: cannot locate the end of the library table")
-            newline = b"\r\n" if b"\r\n" in original else b"\n"
-            rows = newline.join(f"  {entry}".encode("utf-8") for entry in additions)
-            prefix = original[:close]
-            separator = b"" if prefix.endswith(newline) else newline
-            changes[destination] = prefix + separator + rows + newline + original[close:]
+        source = library / "templates/board" / name
+        check_table(source)
+        changes[destination] = source.read_bytes()
 
     # Check both tables for conflicts before updating either one.
     for destination, content in changes.items():
@@ -276,7 +270,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="validate part records and their CAD assets")
     check.add_argument("--base", help="also check that entries in this Git commit have not changed")
-    link = commands.add_parser("link-project", help="register this submodule in a board's local KiCad tables")
+    link = commands.add_parser("link-project", help="point the board's KiCad tables at the shared library")
     link.add_argument("project", type=Path, help="path to the board's .kicad_pro file")
     manifest = commands.add_parser("manifest", help="generate parts-manifest.json from a clean Git checkout")
     manifest.add_argument("--release-tag", required=True, help="release version (vMAJOR.MINOR.PATCH)")

@@ -66,7 +66,7 @@ class LibraryTest(unittest.TestCase):
         self.assertFalse(any(path.is_relative_to("tests") for path in files))
 
     def test_recursive_clone_uses_pinned_library_after_upstream_changes(self):
-        shutil.copytree(ROOT / "kicad", self.root / "kicad")
+        shutil.copytree(ROOT / "templates/board", self.root / "templates/board")
         pinned = commit_fixture(self.root)
         board = self.scratch / "board"
         board.mkdir()
@@ -138,34 +138,38 @@ class ProjectLinkTest(unittest.TestCase):
         self.project = self.board / "Test Board.kicad_pro"
         self.project.write_text("{}")
         self.library = self.board / "ecad-library"
-        shutil.copytree(ROOT / "kicad", self.library / "kicad")
+        shutil.copytree(ROOT / "templates/board", self.library / "templates/board")
 
     def test_adds_both_tables_to_a_new_project(self):
         changes = link_project(self.project, self.library)
         self.assertEqual({path.name for path in changes}, {"sym-lib-table", "fp-lib-table"})
         for path in changes:
-            self.assertEqual(path.read_bytes(), (self.library / "kicad" / path.name).read_bytes())
+            self.assertEqual(path.read_bytes(), (self.library / "templates/board" / path.name).read_bytes())
 
-    def test_preserves_existing_entries_and_is_idempotent(self):
+    def test_populates_empty_tables_and_accepts_kicad_reformatting(self):
         table = self.board / "sym-lib-table"
-        original = (b'(sym_lib_table\r\n'
-                    b'  (version 7)\r\n'
-                    b'  (lib (name "BoardOnly")(type "KiCad")(uri "${KIPRJMOD}/local.kicad_sym"))\r\n'
-                    b')\r\n')
-        table.write_bytes(original)
+        table.write_text("(sym_lib_table (version 7))")
         link_project(self.project, self.library)
-        installed = table.read_bytes()
-        self.assertTrue(installed.startswith(original[:-3]))
+        installed = table.read_bytes().replace(b"\n", b"\r\n").replace(b"shared symbols", b"symbols")
+        table.write_bytes(installed)
         self.assertEqual(installed.count(b'"HLUPV_Parts"'), 1)
-        self.assertIn(b'\r\n)\r\n', installed)
         self.assertEqual(link_project(self.project, self.library), [])
         self.assertEqual(table.read_bytes(), installed)
+
+    def test_setup_refuses_a_second_library_without_removing_it(self):
+        table = self.board / "sym-lib-table"
+        original = b'(sym_lib_table (lib (name "BoardOnly")(type "KiCad")(uri "other.kicad_sym")))'
+        table.write_bytes(original)
+        with self.assertRaisesRegex(ValueError, "register only HLUPV_Parts"):
+            link_project(self.project, self.library)
+        self.assertEqual(table.read_bytes(), original)
+        self.assertFalse((self.board / "fp-lib-table").exists())
 
     def test_conflict_leaves_both_tables_untouched(self):
         table = self.board / "fp-lib-table"
         original = b'(fp_lib_table (version 7) (lib (name "HLUPV_Footprints")(type "KiCad")(uri "other.pretty")))\n'
         table.write_bytes(original)
-        with self.assertRaisesRegex(ValueError, "already points to a different library"):
+        with self.assertRaisesRegex(ValueError, "register only HLUPV_Footprints"):
             link_project(self.project, self.library)
         self.assertFalse((self.board / "sym-lib-table").exists())
         self.assertEqual(table.read_bytes(), original)
