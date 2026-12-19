@@ -22,7 +22,51 @@ uses reviewable JSON and native KiCad 10 files. Use the
 package drawing as the starting point for new assets. Record the upstream
 revision, source, and license when reusing an existing asset.
 
-## Local checks and candidate bundle
+## Use the library in a board project
+
+Use a **Git submodule** beside the board's `.kicad_pro`. The board repository
+records the exact library commit, so designers and CI open the same symbols
+and footprints. KiCad uses `${KIPRJMOD}` paths in project-local tables.
+
+One-time setup in a board repo, from the directory containing the `.kicad_pro`
+(replace `Board.kicad_pro` with the actual name):
+
+```sh
+git submodule add https://github.com/Hyperloop-UPV/ecad-library.git ecad-library
+uv run --project ecad-library --locked python ecad-library/tools/library.py link-project Board.kicad_pro
+git add -- ecad-library sym-lib-table fp-lib-table
+```
+
+Commit the Git submodule pointer, `.gitmodules`, and both project library
+tables in the board PR. `link-project` preserves other libraries in the tables,
+leaves global libraries alone, and stops if a Hyperloop nickname already
+points elsewhere. Running it again with the same setup changes nothing.
+If you previously extracted a ZIP to `ecad-library/`, move that copy aside
+before adding the submodule. The original project table entries can stay.
+
+After that, use `git clone --recurse-submodules <board-repo-url>`, or run
+`git submodule update --init --recursive` in an existing checkout. Board CI can
+use `submodules: recursive` with `actions/checkout`. Open the project as usual.
+
+For regular board PRs, pin the submodule to the commit of a **published
+approved library release**. To upgrade, fetch the selected tag and check it
+out in the submodule before committing the new pointer:
+
+```sh
+git -C ecad-library fetch origin tag v1.2.3
+git -C ecad-library switch --detach v1.2.3
+git add -- ecad-library
+```
+
+`v1.2.3` is an example, not an available release. Until the first approved
+release, the empty library checkout is suitable for testing project setup.
+To try a draft part, pin its pushed library PR commit in a draft board branch.
+Update that dependency to the approved release before merging the board PR.
+Git identifies a library commit; it does not certify that the commit is approved.
+Board CI will enforce that gate by comparing its pin with the manifest from the
+canonical repository's published immutable release.
+
+## Local checks and archival bundles
 
 Install KiCad 10 and [uv](https://docs.astral.sh/uv/). From this repo:
 
@@ -33,17 +77,10 @@ uv run --locked python -m unittest discover -s tests -v
 uv run --locked python tools/library.py bundle
 ```
 
-The bundle is `dist/ecad-library-candidate.zip`. Extract it beside a board's
-`.kicad_pro`. The `ecad-library/` directory contains the catalogue, assets, and
-manifest. For a fresh project, copy the two files from `project-library-tables/`
-to the project root. For a project with existing tables, add their `lib` entries
-to the **project** tables. Keep the existing entries and global libraries. The
-paths use `${KIPRJMOD}` and need no user-specific configuration.
-
-The current package is intentionally **candidate-only**. Passing validation or
-downloading a CI ZIP does not verify a part. The approved release workflow and
-the board-side `Verified parts` check will consume an explicit approved package,
-separate from these candidate artifacts.
+The optional `dist/ecad-library-candidate.zip` is a standalone snapshot for
+review and offline archives. Day-to-day KiCad use takes its files directly
+from the pinned Git checkout. Passing validation or packaging a candidate
+does not verify a part.
 
 ## Add a draft
 
@@ -73,9 +110,21 @@ added as independently validated inputs when the library has its first users.
 
 ## Configure GitHub before approving real parts
 
-Activate `.github/CODEOWNERS.example` as `CODEOWNERS` with the actual library
-reviewer team. Protect `main`: require PRs and code-owner approval, dismiss
-stale approvals after changes, require the **Validate library** check, and
-restrict direct pushes and force pushes. GitHub repository settings enforce
-these rules; the template by itself does not. Keep publish privileges separate
-from the read-only candidate workflow.
+1. Activate `.github/CODEOWNERS.example` as `.github/CODEOWNERS` with the actual
+   library reviewer team. Give that team write access and confirm GitHub
+   requests its review on a test PR.
+2. Create an **active branch ruleset** on `main` before merging real part
+   changes. Require PRs and at least one approval, code-owner approval,
+   dismissal of stale approvals, and the **Validate library** check from
+   GitHub Actions. Block force pushes and deletion. Keep bypass permissions
+   off for this workflow.
+3. Enable **immutable releases** in the repo settings, then set the Actions
+   repository variable `APPROVED_RELEASES_ENABLED` to `true`. GitHub does not
+   expose that setting to the workflow's restricted token before publication;
+   the variable is the maintainer's confirmation that setup is complete.
+4. Run **Publish ECAD library** from `main` with an unused `vMAJOR.MINOR.PATCH`
+   version. The workflow rechecks active rules, validates the selected commit,
+   stages the ZIP and standalone `parts-manifest.json`, then publishes from a
+   separate job. It verifies immutability after publication. An unpublished
+   tag or a draft release is not approval evidence; if an upload is interrupted,
+   inspect the draft assets and commit before publishing or use a new version.

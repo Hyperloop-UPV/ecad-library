@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from tools.library import FOOTPRINTS, ROOT, SYMBOLS, check_frozen_files, collect_library, write_bundle
+from tools.library import FOOTPRINTS, ROOT, SYMBOLS, check_frozen_files, collect_library, link_project, write_bundle
 
 FIXTURE = Path(__file__).parent / "fixtures/library"
 SYMBOL = SYMBOLS / "HLUPV-FIXTURE_R1.kicad_sym"
@@ -51,6 +51,19 @@ class LibraryTest(unittest.TestCase):
             archive.extractall(self.scratch)
         self.assertTrue((self.scratch / "ecad-library" / SYMBOLS).is_dir())
         self.assertTrue((self.scratch / "ecad-library" / FOOTPRINTS).is_dir())
+
+    def test_release_manifest_matches_the_archive(self):
+        records, files = collect_library(self.root)
+        path = self.scratch / "release.zip"
+        commit = "b" * 40
+        write_bundle(path, records, files, commit, "v1.2.3")
+        manifest = path.with_name("parts-manifest.json").read_bytes()
+        with ZipFile(path) as archive:
+            self.assertEqual(archive.read("ecad-library/parts-manifest.json"), manifest)
+        data = json.loads(manifest)
+        self.assertEqual(data["approval_status"], "approved")
+        self.assertEqual(data["source_commit"], commit)
+        self.assertEqual(data["release_tag"], "v1.2.3")
 
     def test_record_cannot_mark_itself_verified(self):
         path = self.root / RECORD
@@ -105,3 +118,44 @@ class LibraryTest(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertTrue(list(output.glob("*.svg")), result.stdout + result.stderr)
+
+
+class ProjectLinkTest(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.board = Path(scratch.name).resolve()
+        self.project = self.board / "Test Board.kicad_pro"
+        self.project.write_text("{}")
+        self.library = self.board / "ecad-library"
+        shutil.copytree(ROOT / "kicad", self.library / "kicad")
+
+    def test_adds_both_tables_to_a_new_project(self):
+        changes = link_project(self.project, self.library)
+        self.assertEqual({path.name for path in changes}, {"sym-lib-table", "fp-lib-table"})
+        for path in changes:
+            self.assertEqual(path.read_bytes(), (self.library / "kicad" / path.name).read_bytes())
+
+    def test_preserves_existing_entries_and_is_idempotent(self):
+        table = self.board / "sym-lib-table"
+        original = (b'(sym_lib_table\r\n'
+                    b'  (version 7)\r\n'
+                    b'  (lib (name "BoardOnly")(type "KiCad")(uri "${KIPRJMOD}/local.kicad_sym"))\r\n'
+                    b')\r\n')
+        table.write_bytes(original)
+        link_project(self.project, self.library)
+        installed = table.read_bytes()
+        self.assertTrue(installed.startswith(original[:-3]))
+        self.assertEqual(installed.count(b'"HLUPV_Parts"'), 1)
+        self.assertIn(b'\r\n)\r\n', installed)
+        self.assertEqual(link_project(self.project, self.library), [])
+        self.assertEqual(table.read_bytes(), installed)
+
+    def test_conflict_leaves_both_tables_untouched(self):
+        table = self.board / "fp-lib-table"
+        original = b'(fp_lib_table (version 7) (lib (name "HLUPV_Footprints")(type "KiCad")(uri "other.pretty")))\n'
+        table.write_bytes(original)
+        with self.assertRaisesRegex(ValueError, "already points to a different library"):
+            link_project(self.project, self.library)
+        self.assertFalse((self.board / "sym-lib-table").exists())
+        self.assertEqual(table.read_bytes(), original)

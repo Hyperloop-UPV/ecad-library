@@ -1,0 +1,103 @@
+name: Publish ECAD library
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release version (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
+
+concurrency:
+  group: ecad-library-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    if: github.repository == 'Hyperloop-UPV/ecad-library' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Require catalogue governance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_RELEASES_ENABLED: ${{ vars.APPROVED_RELEASES_ENABLED }}
+        run: |
+          if [ "$APPROVED_RELEASES_ENABLED" != "true" ] || [ ! -s .github/CODEOWNERS ]; then
+            echo "Configure CODEOWNERS, branch rules and release immutability first; see README."
+            exit 1
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/codeowners/errors" -f ref="$GITHUB_SHA" --method GET \
+            | jq -e '.errors == []' >/dev/null
+          if ! gh api --paginate "repos/$GITHUB_REPOSITORY/rules/branches/main" | jq -se '
+            add
+            | any(.[]; .type == "pull_request" and
+                .parameters.require_code_owner_review and
+                .parameters.dismiss_stale_reviews_on_push and
+                .parameters.required_approving_review_count >= 1)
+              and any(.[]; .type == "required_status_checks" and
+                any(.parameters.required_status_checks[]; .context == "Validate library"))
+              and any(.[]; .type == "non_fast_forward")
+              and any(.[]; .type == "deletion")
+          ' >/dev/null; then
+            echo "Active main rules must require code-owner review, dismiss stale approvals,"
+            echo "require Validate library, and block force pushes and deletion."
+            exit 1
+          fi
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.15"
+          python-version: "3.12"
+      - name: Validate and stage release files
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          uv sync --locked
+          uv run --locked python -m unittest discover -s tests -v
+          uv run --locked python tools/library.py bundle --output dist/ecad-library.zip \
+            --source-commit "$GITHUB_SHA" --release-tag "$RELEASE_TAG"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: staged-ecad-release
+          path: |
+            dist/ecad-library.zip
+            dist/parts-manifest.json
+          if-no-files-found: error
+
+  publish:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6
+        with:
+          name: staged-ecad-release
+          path: staged
+      - name: Publish the exact staged commit and assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          jq -e --arg sha "$GITHUB_SHA" --arg tag "$RELEASE_TAG" \
+            '.source_commit == $sha and .release_tag == $tag and .approval_status == "approved"' \
+            staged/parts-manifest.json >/dev/null
+          ref_path="repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG"
+          if ! pinned_sha="$(gh api "$ref_path" --jq '.object.sha' 2>/dev/null)"; then
+            pinned_sha="$(gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f ref="refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA" --jq '.object.sha')"
+          fi
+          if [ "$pinned_sha" != "$GITHUB_SHA" ]; then
+            echo "Refusing to publish: $RELEASE_TAG already refers to a different commit."
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" staged/ecad-library.zip staged/parts-manifest.json \
+            --verify-tag --repo "$GITHUB_REPOSITORY" --title "ECAD library $RELEASE_TAG" \
+            --notes "Approved catalogue for library commit $GITHUB_SHA. Use the tag to update board submodules."
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" \
+            --jq '.immutable' | grep -Fxq true

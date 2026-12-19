@@ -1,4 +1,4 @@
-"""Validate native KiCad library sources and build a candidate bundle."""
+"""Validate, link, and package the native KiCad library."""
 
 import argparse
 import hashlib
@@ -18,6 +18,8 @@ SYMBOL_LIBRARY = "HLUPV_Parts"
 FOOTPRINT_LIBRARY = "HLUPV_Footprints"
 SYMBOLS = Path("symbols") / f"{SYMBOL_LIBRARY}.kicad_symdir"
 FOOTPRINTS = Path("footprints") / f"{FOOTPRINT_LIBRARY}.pretty"
+LIBRARY_TABLES = ("sym-lib-table", "fp-lib-table")
+RELEASE_VERSION = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 FROZEN_PATHS = (
     ":(glob)parts/**/*.json",
     ":(glob)symbols/**/*.kicad_sym",
@@ -185,10 +187,79 @@ def check_frozen_files(root, base):
         )
 
 
-def write_bundle(path, records, files, source_commit):
+def table_field(entry, name, table):
+    fields = forms(entry, name)
+    if len(fields) != 1 or len(fields[0]) != 2 or not isinstance(fields[0][1], str):
+        raise ValueError(f"{table}: malformed library {name} field")
+    return fields[0][1]
+
+
+def link_project(project, library=ROOT):
+    project = project.resolve()
+    if project.suffix != ".kicad_pro" or not project.is_file():
+        raise ValueError(f"{project}: pass the path to a KiCad .kicad_pro file")
+    if project.parent / "ecad-library" != library.resolve():
+        raise ValueError("the ecad-library checkout must be beside the project's .kicad_pro file")
+
+    changes = {}
+    for name in LIBRARY_TABLES:
+        destination = project.parent / name
+        if destination.is_symlink():
+            raise ValueError(f"{destination}: refusing to replace a symlink")
+        root_name = name.replace("-", "_")
+        source = library / "kicad" / name
+        source_data = source.read_bytes()
+        incoming = forms(read_kicad(source_data, root_name, source), "lib")
+        if not destination.exists():
+            changes[destination] = source_data
+            continue
+
+        original = destination.read_bytes()
+        existing = forms(read_kicad(original, root_name, destination), "lib")
+        by_name = {}
+        for entry in existing:
+            nickname = table_field(entry, "name", destination)
+            if nickname in by_name:
+                raise ValueError(f"{destination}: duplicate nickname {nickname!r}")
+            by_name[nickname] = entry
+
+        additions = []
+        for entry in incoming:
+            nickname = table_field(entry, "name", source)
+            current = by_name.get(nickname)
+            if current is None:
+                additions.append(sexpdata.dumps(entry))
+            elif any(
+                table_field(current, field, destination) != table_field(entry, field, source)
+                for field in ("type", "uri")
+            ):
+                raise ValueError(f"{destination}: {nickname!r} already points to a different library")
+        if additions:
+            # Keep unrelated entries, formatting and line endings as they were.
+            close = len(original.rstrip()) - 1
+            if close < 0 or original[close:close + 1] != b")":
+                raise ValueError(f"{destination}: cannot locate the end of the library table")
+            newline = b"\r\n" if b"\r\n" in original else b"\n"
+            rows = newline.join(f"  {entry}".encode("utf-8") for entry in additions)
+            prefix = original[:close]
+            separator = b"" if prefix.endswith(newline) else newline
+            changes[destination] = prefix + separator + rows + newline + original[close:]
+
+    # Check both tables for conflicts before updating either one.
+    for destination, content in changes.items():
+        with TemporaryDirectory(dir=project.parent) as scratch:
+            staged = Path(scratch) / destination.name
+            staged.write_bytes(content)
+            if destination.exists():
+                staged.chmod(destination.stat().st_mode & 0o777)
+            staged.replace(destination)
+    return list(changes)
+
+
+def write_bundle(path, records, files, source_commit, release_tag=None):
     manifest = {
         "schema_version": 1,
-        "approval_status": "candidate",
+        "approval_status": "approved" if release_tag else "candidate",
         "source_commit": source_commit,
         "parts": records,
         "files": {
@@ -196,11 +267,14 @@ def write_bundle(path, records, files, source_commit):
             for entry, data in files.items()
         },
     }
+    if release_tag:
+        manifest["release_tag"] = release_tag
+    manifest_data = json_bytes(manifest)
     entries = {f"ecad-library/{entry.as_posix()}": data for entry, data in files.items()}
-    entries["ecad-library/parts-manifest.json"] = json_bytes(manifest)
+    entries["ecad-library/parts-manifest.json"] = manifest_data
     for directory in (SYMBOLS, FOOTPRINTS):
         entries[f"ecad-library/{directory.as_posix()}/"] = b""
-    for name in ("sym-lib-table", "fp-lib-table"):
+    for name in LIBRARY_TABLES:
         entries[f"project-library-tables/{name}"] = (ROOT / "kicad" / name).read_bytes()
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -210,6 +284,10 @@ def write_bundle(path, records, files, source_commit):
             for name, data in sorted(entries.items()):
                 archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
         candidate.replace(path)
+        if release_tag:
+            catalogue = Path(scratch) / "parts-manifest.json"
+            catalogue.write_bytes(manifest_data)
+            catalogue.replace(path.with_name(catalogue.name))
 
 
 def main():
@@ -217,12 +295,23 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="validate part records and their CAD assets")
     check.add_argument("--base", help="also check that entries in this Git commit have not changed")
-    bundle = commands.add_parser("bundle", help="validate and package a candidate for local use")
+    link = commands.add_parser("link-project", help="register this submodule in a board's local KiCad tables")
+    link.add_argument("project", type=Path, help="path to the board's .kicad_pro file")
+    bundle = commands.add_parser("bundle", help="validate and package a snapshot for archiving")
     bundle.add_argument("--output", type=Path, default=Path("dist/ecad-library-candidate.zip"))
     bundle.add_argument("--source-commit", help="full commit ID of a clean CI checkout")
+    bundle.add_argument("--release-tag", help="release workflow only; also write a standalone catalogue manifest")
     args = parser.parse_args()
 
     try:
+        if args.command == "link-project":
+            changes = link_project(args.project)
+            if changes:
+                print("Updated " + ", ".join(path.name for path in changes) + ".")
+            else:
+                print("The project library tables already contain the library.")
+            return 0
+
         records, files = collect_library(ROOT)
         if args.command == "check":
             if args.base:
@@ -231,8 +320,12 @@ def main():
         else:
             if args.source_commit and not re.fullmatch(r"[a-f0-9]{40}", args.source_commit):
                 raise ValueError("--source-commit must be a full Git commit ID")
-            write_bundle(args.output, records, files, args.source_commit)
-            print(f"Packaged {len(records)} candidate part revision(s) in {args.output}.")
+            if args.release_tag and not (args.source_commit and RELEASE_VERSION.fullmatch(args.release_tag)):
+                raise ValueError("a release needs --source-commit and a release tag in vMAJOR.MINOR.PATCH form")
+            if args.release_tag and args.output.name == "parts-manifest.json":
+                raise ValueError("the ZIP filename must differ from parts-manifest.json")
+            write_bundle(args.output, records, files, args.source_commit, args.release_tag)
+            print(f"Packaged {len(records)} part revision(s) in {args.output}.")
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         print(f"Library check failed: {error}", file=sys.stderr)
         return 1
