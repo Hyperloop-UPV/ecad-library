@@ -10,7 +10,7 @@ from pathlib import Path
 import sexpdata
 
 from tools.approval import board_pin, run, verify_release
-from tools.library import LIBRARY_TABLES, check_table, forms, read_asset, read_kicad
+from tools.library import LIBRARY_TABLES, check_table, forms, read_kicad
 
 
 def one(node, name):
@@ -223,30 +223,6 @@ def check_pcb(path, catalogue, placements):
     return seen
 
 
-def check_assembly(board, catalogue):
-    path = board / "assembly/parts.json"
-    items = json.loads(read_asset(board, path.relative_to(board)))
-    if not isinstance(items, list):
-        raise ValueError(f"{path}: expected a list of assembly items")
-    seen = set()
-    for item in items:
-        required = {"reference", "part_id", "revision"}
-        allowed = required | {"manufacturer", "mpn", "variant"}
-        if (not isinstance(item, dict) or not required <= item.keys() <= allowed
-                or type(item["revision"]) is not int
-                or any(not isinstance(v, str) or not v for k, v in item.items() if k != "revision")):
-            raise ValueError(f"{path}: invalid assembly item {item!r}")
-        key = item["reference"], item.get("variant", "base")
-        if key in seen:
-            raise ValueError(f"{path}: duplicate assembly item {key}")
-        seen.add(key)
-        fields = {"Part ID": item["part_id"], "Part Revision": str(item["revision"])}
-        if "manufacturer" in item or "mpn" in item:
-            fields.update(Manufacturer=item.get("manufacturer"), MPN=item.get("mpn"))
-        catalogue.resolve(fields, f"{path}:{key}")
-    return len(items)
-
-
 def verify_board(board):
     if run("git", "rev-parse", "--show-toplevel", cwd=board) != str(board):
         raise ValueError("pass the root of the board repository")
@@ -255,8 +231,6 @@ def verify_board(board):
     paths = {board / item for item in run("git", "ls-files", "-z", cwd=board).split("\0") if item}
     if any(path.is_symlink() for path in paths):
         raise ValueError("symlinks are unsupported in board repositories")
-    if board / "assembly/parts.json" not in paths:
-        raise ValueError("commit assembly/parts.json (use [] if there are no hand-assembly items)")
     projects = [p for p in paths if p.suffix == ".kicad_pro"]
     if len(projects) != 1:
         raise ValueError("expected exactly one tracked KiCad project")
@@ -269,9 +243,8 @@ def verify_board(board):
     catalogue = Catalogue(library, manifest)
     placements = schematic_parts(project, catalogue, {p for p in paths if p.suffix == ".kicad_sch"})
     footprints = check_pcb(project.with_suffix(".kicad_pcb"), catalogue, placements)
-    items = check_assembly(board, catalogue)
     print(f"Verified against {manifest['release_tag']}: {len(placements)} "
-          f"schematic references, {len(footprints)} PCB footprints, {items} assembly items.")
+          f"schematic references, {len(footprints)} PCB footprints.")
 
 
 if __name__ == "__main__":

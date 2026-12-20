@@ -76,17 +76,15 @@ before review into `main`, including unused entries.
 
 ## Enable Verified parts
 
-1. Commit `assembly/parts.json` at the repository root. Start with `[]` for
-   a board with no separately specified assembly items.
-2. Copy [verified-parts.yml](../templates/board/verified-parts.yml) into the
+1. Copy [verified-parts.yml](../templates/board/verified-parts.yml) into the
    board's `.github/workflows/` directory. Run it on a PR.
-3. Require **Verified parts** from GitHub Actions on the board's protected
+2. Require **Verified parts** from GitHub Actions on the board's protected
    default branch. Require PRs, up-to-date checks and independent code-owner
    review with stale approvals dismissed. Grant trusted maintainers ownership
    of `/.github/` in the board's `CODEOWNERS`, including the workflow and
    `CODEOWNERS` itself. Keep bypass permissions empty. A check name alone
    cannot prevent someone changing what the workflow runs.
-4. Test a valid released pin, a draft pin and a deliberately modified pad
+3. Test a valid released pin, a draft pin and a deliberately modified pad
    on separate test commits before relying on the gate. Keep the workflow's
    verifier SHA pinned independently and review updates to it separately.
 
@@ -115,16 +113,13 @@ block the check. No code from the board's library pin runs.
   PCB-only footprints need their own `Part ID` and `Part Revision`. The
   checker compares footprint identifiers and pad geometry, accounting
   for translation, rotation and board side. Unsupported differences fail.
-- Each hand-installed item outside the design files. Give it a distinct
-  reference and an integer revision. For parts with manufacturer choices,
-  specify an approved `manufacturer` and `mpn` together. `variant` is
-  optional. For example, using a synthetic test identity:
+- Manufacturer selections on physical parts must match an approved
+  `Manufacturer` and `MPN` pair.
 
-  ```json
-  [{"reference": "A1", "part_id": "HLUPV-FIXTURE", "revision": 1, "variant": "Lab"}]
-  ```
-
-  The fixture is absent from production and will fail verification.
+Use the KiCad schematic for every item needed in the BOM. For an approved
+part fitted separately with no placement on the PCB, enable **Exclude from
+board** and leave **Exclude from bill of materials** and **Do not populate**
+off. Keep the approved symbol fields intact, including its assigned footprint.
 
 The checker verifies part identity and selected technical fields. Use
 separate ERC, DRC and schematic–PCB parity checks for electrical and layout
