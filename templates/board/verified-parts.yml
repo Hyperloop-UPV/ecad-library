@@ -35,7 +35,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: Hyperloop-UPV/ecad-library
-          ref: c3698447186e7a3211cf182ee7289854e7100917
+          ref: 75cf437f0b5de77528bf63c8d6b8ab76b0026925
           path: checker
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -43,7 +43,7 @@ jobs:
           version: "0.13.15"
           python-version: "3.12"
           enable-cache: false
-      - name: Verify the release, schematic, PCB and assembly items
+      - name: Verify the release, schematic and PCB
         working-directory: checker
         env:
           GH_TOKEN: ${{ github.token }}

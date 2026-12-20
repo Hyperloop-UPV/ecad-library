@@ -62,8 +62,6 @@ class BoardTest(unittest.TestCase):
         self.project = self.board / "design/Board.kicad_pro"
         self.project.parent.mkdir(parents=True)
         self.project.write_text("{}")
-        (self.board / "assembly").mkdir()
-        (self.board / "assembly/parts.json").write_text("[]")
         self.sch = self.project.with_suffix(".kicad_sch")
         self.pcb = self.project.with_suffix(".kicad_pcb")
         fixture_design(self.project)
@@ -166,18 +164,20 @@ class BoardTest(unittest.TestCase):
         self.sch.write_text(f'(kicad_sch (uuid "{UUID}") (lib_symbols) {sheets})')
         self.rejects("Child.kicad_sch:R2 Lab: unverified")
 
-    def test_hand_assembly_and_purchasing_selection(self):
-        path = self.board / "assembly/parts.json"
-        item = {"reference": "A1", "part_id": "HLUPV-FIXTURE", "revision": 1}
-        path.write_text(json.dumps([item]))
+    def test_bom_only_symbol_is_still_verified(self):
+        self.sch.write_text(self.sch.read_text().replace(
+            "(in_bom no) (on_board yes) (dnp yes)", "(in_bom yes) (on_board no) (dnp no)"))
+        self.pcb.write_text(self.pcb.read_text().split("(footprint ")[0] + ")")
         self.commit()
         verify_board(self.board)
-        path.write_text(json.dumps([item | {"mpn": "NotApproved", "manufacturer": "Unknown"}]))
-        self.rejects("unapproved manufacturer")
+        self.sch.write_text(self.sch.read_text().replace('Revision" "1"', 'Revision" "10"'))
+        self.rejects("R1 base: unverified")
 
-    def test_missing_assembly_declaration_is_blocked(self):
-        (self.board / "assembly/parts.json").unlink()
-        self.rejects("commit assembly/parts.json")
+    def test_unapproved_purchasing_selection_is_blocked(self):
+        self.sch.write_text(self.sch.read_text().replace(
+            "(instances (project", '(property "Manufacturer" "Unknown") '
+            '(property "MPN" "NotApproved") (instances (project'))
+        self.rejects("unapproved manufacturer")
 
     def test_project_cannot_redirect_verified_library(self):
         path = self.project.parent / "sym-lib-table"
