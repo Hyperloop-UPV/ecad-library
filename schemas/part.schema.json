@@ -20,11 +20,23 @@
       "maxLength": 120,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_+.-]*$"
     },
-    "template_type": {"enum": ["resistor", "capacitor"]},
+    "template_type": {"enum": ["resistor", "capacitor", "component"]},
     "instance_fields": {
       "type": "array",
+      "minItems": 1,
       "uniqueItems": true,
-      "items": {"enum": ["Value", "Tolerance", "Voltage", "Power", "Dielectric"]}
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64,
+        "pattern": "^[A-Za-z][A-Za-z0-9 _./+-]*$",
+        "not": {
+          "enum": [
+            "Reference", "Footprint", "Part ID", "Part Revision",
+            "Manufacturer", "MPN", "Datasheet", "Description"
+          ]
+        }
+      }
     },
     "datasheet": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"},
     "purchase_spec": {"$ref": "#/$defs/text"},
@@ -74,7 +86,7 @@
         ]},
         "properties": {
           "footprint": {"type": "string"},
-          "template_type": {"enum": ["resistor", "capacitor"]}
+          "template_type": {"enum": ["resistor", "capacitor", "component"]}
         }
       },
       "else": {

@@ -47,11 +47,11 @@ def make_passive_template(root, kind="resistor"):
     record = json.loads((root / RECORD).read_bytes())
     record["record_type"] = "template"
     record["template_type"] = kind
-    fields = (
-        ["Value", "Tolerance", "Voltage", "Power"]
-        if kind == "resistor"
-        else ["Value", "Tolerance", "Voltage", "Dielectric"]
-    )
+    fields = {
+        "resistor": ["Value", "Tolerance", "Voltage", "Power"],
+        "capacitor": ["Value", "Tolerance", "Voltage", "Dielectric"],
+        "component": ["Current limit", "Voltage rating"],
+    }[kind]
     record["instance_fields"] = fields
     record.pop("purchase_spec", None)
     (root / RECORD).write_text(json.dumps(record))

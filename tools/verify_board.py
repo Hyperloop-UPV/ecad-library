@@ -12,7 +12,7 @@ import sexpdata
 
 from tools.approval import board_pin, run, verify_release
 from tools.library import (
-    LIBRARY_TABLES, TEMPLATE_FIELDS, check_table, excluded_from_board, forms, read_kicad,
+    LIBRARY_TABLES, check_table, excluded_from_board, forms, read_kicad,
 )
 
 
@@ -115,24 +115,24 @@ class Catalogue:
             )
         record, symbol, footprint = self.cache[key]
         if record.get("record_type") == "template":
-            template_fields = TEMPLATE_FIELDS[record["template_type"]]
+            template_fields = record["instance_fields"]
             if fields.get("Manufacturer") or fields.get("MPN"):
                 raise ValueError(f"{location}: template instances cannot claim an approved manufacturer/MPN")
             for name in template_fields:
                 value = fields.get(name, "").strip()
                 if not value:
                     raise ValueError(f"{location}: template instance needs a non-empty {name} field")
-                if name == "Tolerance":
+                if record["template_type"] in {"resistor", "capacitor"} and name == "Tolerance":
                     if not re.fullmatch(r"(?:\d+(?:\.\d+)?|\.\d+)%", value):
                         raise ValueError(f"{location}: Tolerance must be a percentage such as 5%")
                     tolerance = Decimal(value[:-1])
                     if not 0 < tolerance <= 100:
                         raise ValueError(f"{location}: Tolerance must be greater than 0% and at most 100%")
-                if name in {"Voltage", "Power"}:
+                if record["template_type"] in {"resistor", "capacitor"} and name in {"Voltage", "Power"}:
                     unit = "V" if name == "Voltage" else "W"
                     if not _positive_quantity(value, unit):
                         raise ValueError(f"{location}: {name} must be a quantity such as 16V or 100mW")
-                if name == "Dielectric" and not re.fullmatch(r"[A-Za-z0-9]+", value):
+                if record["template_type"] == "capacitor" and name == "Dielectric" and not re.fullmatch(r"[A-Za-z0-9]+", value):
                     raise ValueError(f"{location}: Dielectric must be an identifier such as X7R or C0G")
         else:
             choices = record.get("manufacturer_parts", [])

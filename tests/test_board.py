@@ -288,6 +288,32 @@ class BoardTest(unittest.TestCase):
         self.sch.write_text(text[:start] + text[end:])
         self.rejects("non-empty Dielectric")
 
+    def test_generic_template_requires_custom_fields_in_the_schematic(self):
+        make_passive_template(self.upstream, "component")
+        git(self.upstream, "add", ".")
+        git(self.upstream, "commit", "-m", "Add generic template fixture")
+        tag = "v1.2.5"
+        git(self.upstream, "tag", tag)
+        self.published.return_value = release_manifest(self.upstream, tag)
+        git(self.library, "fetch", "origin", f"refs/tags/{tag}:refs/tags/{tag}")
+        git(self.library, "switch", "--detach", tag)
+
+        placement = PLACEMENT.replace(
+            '(property "Value" "Fixture"',
+            '(property "Current limit" "2A" (at 50.8 55.88 0)) '
+            '(property "Voltage rating" "12V" (at 50.8 58.42 0)) '
+            '(property "Value" "Fixture"',
+        )
+        self.sch.write_text(self.sch.read_text().replace(PLACEMENT, placement))
+        self.commit()
+        verify_board(self.board)
+
+        text = self.sch.read_text()
+        start = text.index('(property "Current limit" "') + len('(property "Current limit" "')
+        end = text.index('"', start)
+        self.sch.write_text(text[:start] + text[end:])
+        self.rejects("non-empty Current limit")
+
     def test_project_cannot_redirect_verified_library(self):
         path = self.project.parent / "sym-lib-table"
         path.write_text(path.read_text().replace("ecad-library/", "other/"))
