@@ -7,7 +7,10 @@
   "properties": {
     "$schema": {"type": "string"},
     "schema_version": {"const": 1},
-    "record_type": {"enum": ["part", "template"]},
+    "record_type": {
+      "description": "Omit for a defined part; use template for a CAD starting point with instance fields.",
+      "enum": ["part", "template"]
+    },
     "part_id": {"type": "string", "maxLength": 64, "pattern": "^HLUPV-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
     "revision": {"type": "integer", "minimum": 1},
     "description": {"$ref": "#/$defs/text"},
@@ -79,6 +82,10 @@
           {"required": ["manufacturer_parts"]},
           {"required": ["purchase_spec"]}
         ],
+        "not": {"anyOf": [
+          {"required": ["template_type"]},
+          {"required": ["instance_fields"]}
+        ]},
         "if": {"required": ["manufacturer_parts"]},
         "then": {"required": ["datasheet"]}
       }

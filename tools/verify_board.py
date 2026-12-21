@@ -11,7 +11,9 @@ from pathlib import Path
 import sexpdata
 
 from tools.approval import board_pin, run, verify_release
-from tools.library import LIBRARY_TABLES, check_table, excluded_from_board, forms, read_kicad
+from tools.library import (
+    LIBRARY_TABLES, TEMPLATE_FIELDS, check_table, excluded_from_board, forms, read_kicad,
+)
 
 
 def one(node, name):
@@ -113,10 +115,7 @@ class Catalogue:
             )
         record, symbol, footprint = self.cache[key]
         if record.get("record_type") == "template":
-            template_fields = {
-                "resistor": ("Value", "Tolerance", "Voltage", "Power"),
-                "capacitor": ("Value", "Tolerance", "Voltage", "Dielectric"),
-            }[record["template_type"]]
+            template_fields = TEMPLATE_FIELDS[record["template_type"]]
             if fields.get("Manufacturer") or fields.get("MPN"):
                 raise ValueError(f"{location}: template instances cannot claim an approved manufacturer/MPN")
             for name in template_fields:
