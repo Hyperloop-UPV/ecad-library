@@ -20,6 +20,10 @@ FOOTPRINTS = Path("footprints") / f"{FOOTPRINT_LIBRARY}.pretty"
 BLOCK_LIBRARY = "HLUPV_Blocks"
 BLOCKS = Path("blocks") / f"{BLOCK_LIBRARY}.kicad_blocks"
 BLOCK_TABLE = "design-block-lib-table"
+TEMPLATE_FIELDS = {
+    "resistor": ("Value", "Tolerance", "Voltage", "Power"),
+    "capacitor": ("Value", "Tolerance", "Voltage", "Dielectric"),
+}
 LIBRARY_TABLES = {
     "sym-lib-table": (SYMBOL_LIBRARY, SYMBOLS),
     "fp-lib-table": (FOOTPRINT_LIBRARY, FOOTPRINTS),
@@ -87,6 +91,11 @@ def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, fo
         "Part Revision": str(part["revision"]),
         "Footprint": "" if footprint_path is None else f"{FOOTPRINT_LIBRARY}:{part['footprint']}",
     }
+    if part.get("record_type") == "template":
+        template_fields = TEMPLATE_FIELDS[part["template_type"]]
+        required.update({name: "" for name in template_fields})
+    else:
+        template_fields = ()
     if "datasheet" in part:
         required["Datasheet"] = part["datasheet"]
     if "manufacturer_parts" in part:
@@ -174,6 +183,8 @@ def collect_library(root):
         records.append({
             "part_id": part_id,
             "revision": revision,
+            "record_type": part.get("record_type", "part"),
+            "template_type": part.get("template_type"),
             "record": relative.as_posix(),
             "symbol": f"{SYMBOL_LIBRARY}:{symbol_name}",
             "footprint": None if footprint_name is None else f"{FOOTPRINT_LIBRARY}:{footprint_name}",

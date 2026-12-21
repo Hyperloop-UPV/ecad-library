@@ -43,6 +43,29 @@ def make_footprintless(root):
                       .replace('"Footprint" "HLUPV_Footprints:Fixture_TwoPads"', '"Footprint" ""'))
 
 
+def make_passive_template(root, kind="resistor"):
+    record = json.loads((root / RECORD).read_bytes())
+    record["record_type"] = "template"
+    record["template_type"] = kind
+    fields = (
+        ["Value", "Tolerance", "Voltage", "Power"]
+        if kind == "resistor"
+        else ["Value", "Tolerance", "Voltage", "Dielectric"]
+    )
+    record["instance_fields"] = fields
+    record.pop("purchase_spec", None)
+    (root / RECORD).write_text(json.dumps(record))
+
+    symbol = root / SYMBOL
+    text = symbol.read_text().replace('"Value" "Fixture"', '"Value" ""')
+    additions = "".join(
+        f'    (property "{name}" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))\n'
+        for name in fields if name != "Value"
+    )
+    text = text.replace('    (symbol "HLUPV-FIXTURE_R1_0_1"', additions + '    (symbol "HLUPV-FIXTURE_R1_0_1"')
+    symbol.write_text(text)
+
+
 class LibraryTest(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -92,6 +115,25 @@ class LibraryTest(unittest.TestCase):
         record["provenance"]["footprint"] = record["provenance"]["symbol"]
         (self.root / RECORD).write_text(json.dumps(record))
         with self.assertRaisesRegex(ValueError, "provenance"):
+            collect_library(self.root)
+
+    def test_passive_template_has_blank_instance_fields_and_no_purchase_spec(self):
+        make_passive_template(self.root)
+        records, _ = collect_library(self.root)
+        self.assertEqual(records[0]["record_type"], "template")
+        self.assertEqual(records[0]["template_type"], "resistor")
+
+        record = json.loads((self.root / RECORD).read_text())
+        record["instance_fields"] = ["Value", "Tolerance", "Voltage"]
+        (self.root / RECORD).write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "instance_fields"):
+            collect_library(self.root)
+
+        make_passive_template(self.root, "capacitor")
+        record = json.loads((self.root / RECORD).read_text())
+        record["purchase_spec"] = "unexpected"
+        (self.root / RECORD).write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "purchase_spec"):
             collect_library(self.root)
 
     def test_production_catalogue_contains_no_test_parts(self):

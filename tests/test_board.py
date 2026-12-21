@@ -8,7 +8,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from test_library import FIXTURE, FOOTPRINT, SYMBOL, commit_fixture, git, make_footprintless
+from test_library import (
+    FIXTURE, FOOTPRINT, SYMBOL, commit_fixture, git, make_footprintless,
+    make_passive_template,
+)
 from tools import approval
 from tools.library import BLOCK_TABLE, LIBRARY_TABLES, ROOT, link_project, release_manifest
 from tools.verify_board import check_library_sources, verify_board
@@ -208,6 +211,52 @@ class BoardTest(unittest.TestCase):
             "(instances (project", '(property "Manufacturer" "Unknown") '
             '(property "MPN" "NotApproved") (instances (project'))
         self.rejects("unapproved manufacturer")
+
+    def test_passive_template_uses_schematic_instance_fields(self):
+        make_passive_template(self.upstream)
+        git(self.upstream, "add", ".")
+        git(self.upstream, "commit", "-m", "Add resistor template fixture")
+        tag = "v1.2.4"
+        git(self.upstream, "tag", tag)
+        self.published.return_value = release_manifest(self.upstream, tag)
+        git(self.library, "fetch", "origin", f"refs/tags/{tag}:refs/tags/{tag}")
+        git(self.library, "switch", "--detach", tag)
+
+        placement = PLACEMENT.replace(
+            '(property "Value" "Fixture"', '(property "Value" "100R"'
+        ).replace(
+            '(property "Footprint" "HLUPV_Footprints:Fixture_TwoPads"',
+            '(property "Tolerance" "5%" (at 50.8 55.88 0)) '
+            '(property "Voltage" "50V" (at 50.8 58.42 0)) '
+            '(property "Power" "100mW" (at 50.8 60.96 0)) '
+            '(property "Footprint" "HLUPV_Footprints:Fixture_TwoPads"',
+        )
+        self.sch.write_text(self.sch.read_text().replace(PLACEMENT, placement))
+        self.pcb.write_text(self.pcb.read_text().replace('"Value" "Fixture"', '"Value" "100R"'))
+        self.commit()
+        verify_board(self.board)
+
+        for field, value in (("Tolerance", ""), ("Voltage", "12V"), ("Power", "1/8W")):
+            text = self.sch.read_text()
+            pattern = f'(property "{field}" "'
+            start = text.index(pattern) + len(pattern)
+            end = text.index('"', start)
+            previous = text[start:end]
+            replacement = "" if field == "Tolerance" else value
+            self.sch.write_text(text[:start] + replacement + text[end:])
+            error = "non-empty Tolerance" if field == "Tolerance" else (
+                "Power must be a quantity" if field == "Power" else None
+            )
+            if error:
+                self.rejects(error)
+            else:
+                self.commit()
+                verify_board(self.board)
+            text = self.sch.read_text()
+            start = text.index(pattern) + len(pattern)
+            end = text.index('"', start)
+            self.sch.write_text(text[:start] + previous + text[end:])
+            self.commit()
 
     def test_project_cannot_redirect_verified_library(self):
         path = self.project.parent / "sym-lib-table"

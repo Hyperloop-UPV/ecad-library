@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-C4CCEMD6",
+  "revision": 1,
+  "description": "0603 resistor template; populate its instance fields in the schematic.",
+  "footprint": "R_0603_1608Metric",
+  "provenance": {
+    "symbol": {
+      "source": "KiCad library contributors; Device:R; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol R adapted for HLUPV-C4CCEMD6_R1 (identity and fields)",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    },
+    "footprint": {
+      "source": "KiCad library contributors; Resistor_SMD:R_0603_1608Metric; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    }
+  },
+  "record_type": "template",
+  "template_type": "resistor",
+  "instance_fields": [
+    "Value",
+    "Tolerance",
+    "Voltage",
+    "Power"
+  ]
+}

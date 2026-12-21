@@ -5,6 +5,7 @@ import json
 import re
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 import sexpdata
@@ -57,6 +58,15 @@ def pin_signature(symbol):
     return sorted(pins)
 
 
+def _positive_quantity(value, unit):
+    match = re.fullmatch(r"(\d+(?:\.\d+)?|\.\d+)([pnumkM]?)" + unit, value)
+    if not match:
+        return False
+    scale = {"": 0, "p": -12, "n": -9, "u": -6, "m": -3, "k": 3, "M": 6}
+    number = Decimal(match[1]) * (Decimal(10) ** scale[match[2]])
+    return number > 0
+
+
 def pad_signature(footprint):
     """Compare pad geometry after undoing PCB placement and side changes."""
     flipped = one(footprint, "layer")[1] == "B.Cu"
@@ -102,13 +112,37 @@ class Catalogue:
                 footprint,
             )
         record, symbol, footprint = self.cache[key]
-        choices = record.get("manufacturer_parts", [])
-        if choices or "MPN" in fields or "Manufacturer" in fields:
-            choice = {"manufacturer": fields.get("Manufacturer"), "mpn": fields.get("MPN")}
-            if choice not in choices:
-                raise ValueError(f"{location}: unapproved manufacturer/MPN for {key}")
-        if "Value" in fields and fields["Value"] != properties(symbol).get("Value"):
-            raise ValueError(f"{location}: Value differs from {entry['symbol']}")
+        if record.get("record_type") == "template":
+            template_fields = {
+                "resistor": ("Value", "Tolerance", "Voltage", "Power"),
+                "capacitor": ("Value", "Tolerance", "Voltage", "Dielectric"),
+            }[record["template_type"]]
+            if fields.get("Manufacturer") or fields.get("MPN"):
+                raise ValueError(f"{location}: template instances cannot claim an approved manufacturer/MPN")
+            for name in template_fields:
+                value = fields.get(name, "").strip()
+                if not value:
+                    raise ValueError(f"{location}: template instance needs a non-empty {name} field")
+                if name == "Tolerance":
+                    if not re.fullmatch(r"(?:\d+(?:\.\d+)?|\.\d+)%", value):
+                        raise ValueError(f"{location}: Tolerance must be a percentage such as 5%")
+                    tolerance = Decimal(value[:-1])
+                    if not 0 < tolerance <= 100:
+                        raise ValueError(f"{location}: Tolerance must be greater than 0% and at most 100%")
+                if name in {"Voltage", "Power"}:
+                    unit = "V" if name == "Voltage" else "W"
+                    if not _positive_quantity(value, unit):
+                        raise ValueError(f"{location}: {name} must be a quantity such as 16V or 100mW")
+                if name == "Dielectric" and not re.fullmatch(r"[A-Za-z0-9]+", value):
+                    raise ValueError(f"{location}: Dielectric must be an identifier such as X7R or C0G")
+        else:
+            choices = record.get("manufacturer_parts", [])
+            if choices or "MPN" in fields or "Manufacturer" in fields:
+                choice = {"manufacturer": fields.get("Manufacturer"), "mpn": fields.get("MPN")}
+                if choice not in choices:
+                    raise ValueError(f"{location}: unapproved manufacturer/MPN for {key}")
+            if "Value" in fields and fields["Value"] != properties(symbol).get("Value"):
+                raise ValueError(f"{location}: Value differs from {entry['symbol']}")
         return entry, symbol, footprint
 
 
@@ -182,7 +216,10 @@ def schematic_parts(project, catalogue, sheets):
                 if pin_signature(definition) != pin_signature(approved) or forms(definition, "extends"):
                     raise ValueError(f"{location}: cached pins differ from {entry['symbol']}")
                 previous = placements.setdefault(ref, {}).setdefault(variant, values)
-                for key in ("Part ID", "Part Revision", "Footprint", "Manufacturer", "MPN", "Value"):
+                for key in (
+                    "Part ID", "Part Revision", "Footprint", "Manufacturer", "MPN", "Value",
+                    "Tolerance", "Voltage", "Power", "Dielectric",
+                ):
                     if previous.get(key) != values.get(key):
                         raise ValueError(f"{location}: inconsistent multi-unit {key}")
         for child in forms(sheet, "sheet"):
@@ -224,7 +261,10 @@ def check_pcb(path, catalogue, placements):
             if approved is None:
                 raise ValueError(f"{location}: a schematic-only part cannot have a PCB footprint")
             if schematic:
-                for key in ("Part ID", "Part Revision", "Manufacturer", "MPN", "Value", "Footprint"):
+                for key in (
+                    "Part ID", "Part Revision", "Manufacturer", "MPN", "Value", "Footprint",
+                    "Tolerance", "Voltage", "Power", "Dielectric",
+                ):
                     if key in placed and placed[key] != schematic.get(key):
                         raise ValueError(f"{location}: PCB {key} disagrees with schematic")
             if (part[1] != entry["footprint"] or placed.get("Footprint", part[1]) != part[1]

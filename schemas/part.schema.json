@@ -7,6 +7,7 @@
   "properties": {
     "$schema": {"type": "string"},
     "schema_version": {"const": 1},
+    "record_type": {"enum": ["part", "template"]},
     "part_id": {"type": "string", "maxLength": 64, "pattern": "^HLUPV-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
     "revision": {"type": "integer", "minimum": 1},
     "description": {"$ref": "#/$defs/text"},
@@ -15,6 +16,12 @@
       "type": ["string", "null"],
       "maxLength": 120,
       "pattern": "^[A-Za-z0-9][A-Za-z0-9_+.-]*$"
+    },
+    "template_type": {"enum": ["resistor", "capacitor"]},
+    "instance_fields": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"enum": ["Value", "Tolerance", "Voltage", "Power", "Dielectric"]}
     },
     "datasheet": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"},
     "purchase_spec": {"$ref": "#/$defs/text"},
@@ -49,13 +56,61 @@
       }
     }
   },
-  "anyOf": [
-    {"required": ["manufacturer_parts"]},
-    {"required": ["purchase_spec"]}
-  ],
-  "if": {"required": ["manufacturer_parts"]},
-  "then": {"required": ["datasheet"]},
   "allOf": [
+    {
+      "if": {
+        "properties": {"record_type": {"const": "template"}},
+        "required": ["record_type"]
+      },
+      "then": {
+        "required": ["template_type", "instance_fields"],
+        "not": {"anyOf": [
+          {"required": ["purchase_spec"]},
+          {"required": ["manufacturer_parts"]},
+          {"required": ["datasheet"]}
+        ]},
+        "properties": {
+          "footprint": {"type": "string"},
+          "template_type": {"enum": ["resistor", "capacitor"]}
+        }
+      },
+      "else": {
+        "anyOf": [
+          {"required": ["manufacturer_parts"]},
+          {"required": ["purchase_spec"]}
+        ],
+        "if": {"required": ["manufacturer_parts"]},
+        "then": {"required": ["datasheet"]}
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "record_type": {"const": "template"},
+          "template_type": {"const": "resistor"}
+        },
+        "required": ["record_type", "template_type"]
+      },
+      "then": {
+        "properties": {
+          "instance_fields": {"const": ["Value", "Tolerance", "Voltage", "Power"]}
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "record_type": {"const": "template"},
+          "template_type": {"const": "capacitor"}
+        },
+        "required": ["record_type", "template_type"]
+      },
+      "then": {
+        "properties": {
+          "instance_fields": {"const": ["Value", "Tolerance", "Voltage", "Dielectric"]}
+        }
+      }
+    },
     {
       "if": {"properties": {"footprint": {"type": "null"}}},
       "then": {
