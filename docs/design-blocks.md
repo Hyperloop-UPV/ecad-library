@@ -38,10 +38,11 @@ locally modified copy as a different release.
 
 ## Contribute or revise a block
 
-1. Work on a library branch in your `ecad-library` authoring clone. Open
-   the source design in KiCad and add the authoring clone's
-   `blocks/HLUPV_Blocks.kicad_blocks` as a writable library for the authoring
-   session. Use the board's pinned library for normal board work.
+1. Work on a library branch in your `ecad-library` authoring clone. In a
+   disposable copy of the source project, point the project-specific
+   `HLUPV_Blocks` entry at the authoring clone's
+   `blocks/HLUPV_Blocks.kicad_blocks`. Make this change in KiCad's library
+   table editor. The board repository keeps its normal submodule mapping.
 2. Select the circuit and save it from KiCad's **Design Blocks** panel under
    a descriptive revisioned name such as `Sensor_Input_RC_R1`. In the PCB
    Editor, select the matching footprints and layout and save them to the
