@@ -16,10 +16,10 @@ including one-offs. Never author parts in a board submodule.
    draft. The command allocates a stable ID and writes a [record](schemas/part.schema.json).
    Manual authors can start from [part.json](templates/part.json).
 3. Decide whether the entry is a reusable **template** or a defined **part**.
-   A passive template contains only its CAD identity and package. Its placed
-   schematic instances must supply the value and acceptance fields. A generic
-   defined part sets `purchase_spec` to its actual acceptance limits. An exact
-   selection includes the manufacturer, order code and datasheet. Give
+   A template contains only its CAD identity and package. Its placed schematic
+   instances must supply the template's required fields. A generic defined part
+   sets `purchase_spec` to its actual acceptance limits. An exact selection
+   includes the manufacturer, order code and datasheet. Give
    independently controlled manufacturer parts their own identities. Document
    explicitly qualified alternatives; never infer equivalence from package or
    nominal value alone.
@@ -52,6 +52,14 @@ intentionally blank in the library symbol. On each placed symbol, populate
 example `X7R`). These instance fields are the design requirements. Do not put
 board-specific values in the shared template or claim a manufacturer part on a
 template; use a defined part record for a controlled selection.
+
+**Generic templates.** For other components, create a reusable CAD starting
+point with `hw part new --template --symbol Library:Name` and repeat
+`--instance-field NAME` for each requirement that every schematic instance must
+populate. The CLI adds those fields blank to the shared symbol; Verified parts
+checks each placement for non-empty values. Keep typed or cross-field
+engineering validation in the verifier when a field has semantics beyond
+presence.
 
 **Footprints.** Select one footprint per PCB-mounted part revision. Reuse compatible
 geometry in `footprints/HLUPV_Footprints.pretty/` across part IDs. Check
