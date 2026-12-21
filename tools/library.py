@@ -52,6 +52,10 @@ def forms(node, name):
     ]
 
 
+def excluded_from_board(symbol):
+    return [flag[1:] for flag in forms(symbol, "on_board")] == [[sexpdata.Symbol("no")]]
+
+
 def read_kicad(data, root_name, path):
     try:
         node = sexpdata.loads(data.decode("utf-8-sig"), nil=None, true=None, false=None)
@@ -81,7 +85,7 @@ def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, fo
     required = {
         "Part ID": part["part_id"],
         "Part Revision": str(part["revision"]),
-        "Footprint": f"{FOOTPRINT_LIBRARY}:{part['footprint']}",
+        "Footprint": "" if footprint_path is None else f"{FOOTPRINT_LIBRARY}:{part['footprint']}",
     }
     if "datasheet" in part:
         required["Datasheet"] = part["datasheet"]
@@ -91,10 +95,6 @@ def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, fo
     for name, value in required.items():
         if properties.get(name) != value:
             raise ValueError(f"{symbol_path}: {name} field must be {value!r}")
-
-    footprint = read_kicad(footprint_data, "footprint", footprint_path)
-    if footprint[1:2] != [part["footprint"]]:
-        raise ValueError(f"{footprint_path}: footprint name must agree with the record and filename")
 
     pins = set()
     for unit in forms(symbol, "symbol"):
@@ -106,9 +106,16 @@ def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, fo
             if not isinstance(number, str) or not number:
                 raise ValueError(f"{symbol_path}: every pin must have a number")
             pins.add(number)
+    if footprint_path is None:
+        if not excluded_from_board(symbol):
+            raise ValueError(f"{symbol_path}: a part without a footprint must have Exclude from board enabled")
+        return
     if not pins:
         raise ValueError(f"{symbol_path}: an electrical part needs numbered pins")
 
+    footprint = read_kicad(footprint_data, "footprint", footprint_path)
+    if footprint[1:2] != [part["footprint"]]:
+        raise ValueError(f"{footprint_path}: footprint name must agree with the record and filename")
     pad_forms = forms(footprint, "pad")
     if any(len(pad) < 2 or not isinstance(pad[1], str) for pad in pad_forms):
         raise ValueError(f"{footprint_path}: malformed footprint pad")
@@ -148,24 +155,29 @@ def collect_library(root):
 
         symbol_name = f"{part_id}_R{revision}"
         symbol_path = SYMBOLS / f"{symbol_name}.kicad_sym"
-        footprint_path = FOOTPRINTS / f"{part['footprint']}.kicad_mod"
-        previous = footprint_names.setdefault(part["footprint"].casefold(), footprint_path)
-        if previous != footprint_path:
-            raise ValueError(f"{footprint_path}: name collides with {previous} on case-insensitive filesystems")
         symbol_data = read_asset(root, symbol_path)
-        footprint_data = read_asset(root, footprint_path)
+        assets = {symbol_path: symbol_data}
+        footprint_name = part["footprint"]
+        footprint_path = None
+        if footprint_name is not None:
+            footprint_path = FOOTPRINTS / f"{footprint_name}.kicad_mod"
+            previous = footprint_names.setdefault(footprint_name.casefold(), footprint_path)
+            if previous != footprint_path:
+                raise ValueError(f"{footprint_path}: name collides with {previous} on case-insensitive filesystems")
+            assets[footprint_path] = read_asset(root, footprint_path)
+        footprint_data = assets[footprint_path] if footprint_path is not None else None
         inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data)
 
         digests[relative] = hashlib.sha256(raw).hexdigest()
-        digests[symbol_path] = hashlib.sha256(symbol_data).hexdigest()
-        digests[footprint_path] = hashlib.sha256(footprint_data).hexdigest()
+        for asset, data in assets.items():
+            digests[asset] = hashlib.sha256(data).hexdigest()
         records.append({
             "part_id": part_id,
             "revision": revision,
             "record": relative.as_posix(),
             "symbol": f"{SYMBOL_LIBRARY}:{symbol_name}",
-            "footprint": f"{FOOTPRINT_LIBRARY}:{part['footprint']}",
-            "assets": [symbol_path.as_posix(), footprint_path.as_posix()],
+            "footprint": None if footprint_name is None else f"{FOOTPRINT_LIBRARY}:{footprint_name}",
+            "assets": [asset.as_posix() for asset in assets],
         })
 
     for directory, extension in ((Path("symbols"), "*.kicad_sym"), (Path("footprints"), "*.kicad_mod")):

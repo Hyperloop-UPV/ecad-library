@@ -40,12 +40,19 @@ power pins explicitly. Prefer a single MCU unit with GPIOs grouped by port.
 Preserve alternate functions; assign board-specific roles through net names.
 Separate genuinely independent units where that improves readability.
 
-**Footprints.** Select one footprint per part revision. Reuse compatible
+**Footprints.** Select one footprint per PCB-mounted part revision. Reuse compatible
 geometry in `footprints/HLUPV_Footprints.pretty/` across part IDs. Check
 pad numbering, pitch, dimensions, drills, exposed pads, paste, mask, polarity,
 origin, orientation, fabrication outline and closed courtyard. Document
 intentionally unmatched numbered pads in `unrepresented_pads`. Inherit board
 clearances unless a specific requirement justifies an override.
+
+**Schematic-only parts.** For a physical part with no PCB land pattern,
+such as a replaceable fuse in a holder, use `hw part new --no-footprint`
+or set `"footprint": null` in the record and omit footprint provenance
+and `unrepresented_pads`. In the KiCad library symbol, leave **Footprint**
+blank and enable **Exclude from board**. Keep the BOM enabled by default.
+Treat the separately mounted holder as its own part with a footprint.
 
 **3D models.** Keep portable `${KICAD10_3DMODEL_DIR}` references for standard
 parts. For critical mechanical interfaces or custom models, verify the STEP
@@ -70,8 +77,8 @@ uv run --locked python tools/library.py check --base origin/main
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-An independent member of `@Hyperloop-UPV/ecad-reviewers` checks the electrical
-pinout, land pattern, purchasing choices and provenance using the
+An independent member of `@Hyperloop-UPV/ecad-reviewers` checks the symbol,
+any land pattern, purchasing choices and provenance using the
 [review checklist](.github/pull_request_template.md). Changes after approval
 require fresh review.
 

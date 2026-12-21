@@ -10,7 +10,7 @@ from pathlib import Path
 import sexpdata
 
 from tools.approval import board_pin, run, verify_release
-from tools.library import LIBRARY_TABLES, check_table, forms, read_kicad
+from tools.library import LIBRARY_TABLES, check_table, excluded_from_board, forms, read_kicad
 
 
 def one(node, name):
@@ -91,11 +91,15 @@ class Catalogue:
             raise ValueError(f"{location}: unverified Part ID / Part Revision {key!r}")
         entry = self.entries[key]
         if key not in self.cache:
-            symbol, footprint = (self.library / path for path in entry["assets"])
+            symbol, *footprint_files = (self.library / path for path in entry["assets"])
+            footprint = None
+            if footprint_files:
+                (path,) = footprint_files
+                footprint = read_kicad(path.read_bytes(), "footprint", path)
             self.cache[key] = (
                 json.loads((self.library / entry["record"]).read_bytes()),
                 one(read_kicad(symbol.read_bytes(), "kicad_symbol_lib", symbol), "symbol"),
-                read_kicad(footprint.read_bytes(), "footprint", footprint),
+                footprint,
             )
         record, symbol, footprint = self.cache[key]
         choices = record.get("manufacturer_parts", [])
@@ -171,7 +175,9 @@ def schematic_parts(project, catalogue, sheets):
                 entry, approved, _ = catalogue.resolve(values, location)
                 if not variant and lib_id != entry["symbol"]:
                     raise ValueError(f"{location}: expected {entry['symbol']}, got {lib_id}")
-                if values.get("Footprint") != entry["footprint"]:
+                if entry["footprint"] is None and not excluded_from_board(symbol):
+                    raise ValueError(f"{location}: a part without a footprint must have Exclude from board enabled")
+                if values.get("Footprint", "") != (entry["footprint"] or ""):
                     raise ValueError(f"{location}: expected footprint {entry['footprint']}")
                 if pin_signature(definition) != pin_signature(approved) or forms(definition, "extends"):
                     raise ValueError(f"{location}: cached pins differ from {entry['symbol']}")
@@ -214,11 +220,13 @@ def check_pcb(path, catalogue, placements):
             location = f"{path.name}:{ref} {name or 'base'}"
             placed = pcb_variants.get(name, fields)
             schematic = symbol.get(name, symbol.get(""))
+            entry, _, approved = catalogue.resolve(schematic or placed, location)
+            if approved is None:
+                raise ValueError(f"{location}: a schematic-only part cannot have a PCB footprint")
             if schematic:
                 for key in ("Part ID", "Part Revision", "Manufacturer", "MPN", "Value", "Footprint"):
                     if key in placed and placed[key] != schematic.get(key):
                         raise ValueError(f"{location}: PCB {key} disagrees with schematic")
-            entry, _, approved = catalogue.resolve(schematic or placed, location)
             if (part[1] != entry["footprint"] or placed.get("Footprint", part[1]) != part[1]
                     or pad_signature(part) != pad_signature(approved)):
                 raise ValueError(f"{location}: footprint or pads differ from {entry['footprint']}")

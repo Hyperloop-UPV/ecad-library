@@ -10,7 +10,12 @@
     "part_id": {"type": "string", "maxLength": 64, "pattern": "^HLUPV-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
     "revision": {"type": "integer", "minimum": 1},
     "description": {"$ref": "#/$defs/text"},
-    "footprint": {"type": "string", "maxLength": 120, "pattern": "^[A-Za-z0-9][A-Za-z0-9_+.-]*$"},
+    "footprint": {
+      "description": "Use null for a part that is only represented in the schematic.",
+      "type": ["string", "null"],
+      "maxLength": 120,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_+.-]*$"
+    },
     "datasheet": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"},
     "purchase_spec": {"$ref": "#/$defs/text"},
     "manufacturer_parts": {
@@ -37,7 +42,7 @@
     "provenance": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["symbol", "footprint"],
+      "required": ["symbol"],
       "properties": {
         "symbol": {"$ref": "#/$defs/origin"},
         "footprint": {"$ref": "#/$defs/origin"}
@@ -50,6 +55,16 @@
   ],
   "if": {"required": ["manufacturer_parts"]},
   "then": {"required": ["datasheet"]},
+  "allOf": [
+    {
+      "if": {"properties": {"footprint": {"type": "null"}}},
+      "then": {
+        "not": {"required": ["unrepresented_pads"]},
+        "properties": {"provenance": {"not": {"required": ["footprint"]}}}
+      },
+      "else": {"properties": {"provenance": {"required": ["footprint"]}}}
+    }
+  ],
   "$defs": {
     "text": {"type": "string", "pattern": "\\S"},
     "origin": {
