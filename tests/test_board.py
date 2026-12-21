@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from test_library import FIXTURE, FOOTPRINT, SYMBOL, commit_fixture, git
+from test_library import FIXTURE, FOOTPRINT, SYMBOL, commit_fixture, git, make_footprintless
 from tools import approval
 from tools.library import BLOCK_TABLE, LIBRARY_TABLES, ROOT, link_project, release_manifest
 from tools.verify_board import check_library_sources, verify_board
@@ -172,6 +172,36 @@ class BoardTest(unittest.TestCase):
         verify_board(self.board)
         self.sch.write_text(self.sch.read_text().replace('Revision" "1"', 'Revision" "10"'))
         self.rejects("R1 base: unverified")
+
+    def test_schematic_only_part_requires_exclusion_and_no_pcb_footprint(self):
+        make_footprintless(self.upstream)
+        git(self.upstream, "add", "-A")
+        git(self.upstream, "commit", "-m", "Schematic-only fixture")
+        tag = "v1.2.4"
+        git(self.upstream, "tag", tag)
+        self.published.return_value = release_manifest(self.upstream, tag)
+        git(self.library, "fetch", "origin", f"refs/tags/{tag}:refs/tags/{tag}")
+        git(self.library, "switch", "--detach", tag)
+
+        with_footprint = self.pcb.read_text()
+        pcb = with_footprint.split("(footprint ")[0] + ")"
+        self.pcb.write_text(pcb)
+        schematic = self.sch.read_text().replace("(on_board yes)", "(on_board no)").replace(
+            '"Footprint" "HLUPV_Footprints:Fixture_TwoPads"', '"Footprint" ""')
+        self.sch.write_text(schematic)
+        self.commit()
+        verify_board(self.board)
+
+        self.sch.write_text(schematic.replace("(on_board no)", "(on_board yes)"))
+        self.rejects("Exclude from board")
+
+        variant = '(variant (name "Lab") (field (name "Footprint") (value "MappedFootprint")))'
+        self.sch.write_text(schematic.replace('(reference "R1")', f'(reference "R1") {variant}'))
+        self.rejects("R1 Lab: expected footprint")
+
+        self.sch.write_text(schematic)
+        self.pcb.write_text(with_footprint)
+        self.rejects("schematic-only part cannot have a PCB footprint")
 
     def test_unapproved_purchasing_selection_is_blocked(self):
         self.sch.write_text(self.sch.read_text().replace(

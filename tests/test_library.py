@@ -32,6 +32,17 @@ def commit_fixture(root):
     return git(root, "rev-parse", "HEAD")
 
 
+def make_footprintless(root):
+    record = json.loads((root / RECORD).read_bytes())
+    record["footprint"] = None
+    del record["provenance"]["footprint"]
+    (root / RECORD).write_text(json.dumps(record))
+    (root / FOOTPRINT).unlink()
+    symbol = root / SYMBOL
+    symbol.write_text(symbol.read_text().replace("(on_board yes)", "(on_board no)")
+                      .replace('"Footprint" "HLUPV_Footprints:Fixture_TwoPads"', '"Footprint" ""'))
+
+
 class LibraryTest(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -62,6 +73,26 @@ class LibraryTest(unittest.TestCase):
         (self.root / RECORD).write_text("{}")
         with self.assertRaisesRegex(ValueError, "clean Git checkout"):
             release_manifest(self.root, "v1.2.3")
+
+    def test_schematic_only_part_manifest_has_no_footprint_asset(self):
+        make_footprintless(self.root)
+        commit_fixture(self.root)
+        manifest = json.loads(release_manifest(self.root, "v1.2.3"))
+        self.assertIsNone(manifest["parts"][0]["footprint"])
+        self.assertEqual(manifest["parts"][0]["assets"], [SYMBOL.as_posix()])
+        self.assertEqual(set(manifest["files"]), {RECORD.as_posix(), SYMBOL.as_posix()})
+
+        symbol = self.root / SYMBOL
+        excluded = symbol.read_text()
+        symbol.write_text(excluded.replace("(on_board no)", "(on_board yes)"))
+        with self.assertRaisesRegex(ValueError, "Exclude from board"):
+            collect_library(self.root)
+        symbol.write_text(excluded)
+        record = json.loads((self.root / RECORD).read_bytes())
+        record["provenance"]["footprint"] = record["provenance"]["symbol"]
+        (self.root / RECORD).write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "provenance"):
+            collect_library(self.root)
 
     def test_production_catalogue_contains_no_test_parts(self):
         records, files = collect_library(ROOT)

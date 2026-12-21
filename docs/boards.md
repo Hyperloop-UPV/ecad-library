@@ -121,7 +121,9 @@ block the check. No code from the board's library pin runs.
 Use the KiCad schematic for every item needed in the BOM. For an approved
 part fitted separately with no placement on the PCB, enable **Exclude from
 board** and leave **Exclude from bill of materials** and **Do not populate**
-off. Keep the approved symbol fields intact, including its assigned footprint.
+off when it should be purchased and fitted. Keep the approved symbol fields
+intact. An approved part with `"footprint": null` must have a blank Footprint
+field, stay excluded from the board and have no corresponding PCB footprint.
 
 The checker verifies part identity and selected technical fields. Use
 separate ERC, DRC and schematic–PCB parity checks for electrical and layout
