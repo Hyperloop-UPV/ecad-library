@@ -17,9 +17,13 @@ SYMBOL_LIBRARY = "HLUPV_Parts"
 FOOTPRINT_LIBRARY = "HLUPV_Footprints"
 SYMBOLS = Path("symbols") / f"{SYMBOL_LIBRARY}.kicad_symdir"
 FOOTPRINTS = Path("footprints") / f"{FOOTPRINT_LIBRARY}.pretty"
+BLOCK_LIBRARY = "HLUPV_Blocks"
+BLOCKS = Path("blocks") / f"{BLOCK_LIBRARY}.kicad_blocks"
+BLOCK_TABLE = "design-block-lib-table"
 LIBRARY_TABLES = {
     "sym-lib-table": (SYMBOL_LIBRARY, SYMBOLS),
     "fp-lib-table": (FOOTPRINT_LIBRARY, FOOTPRINTS),
+    BLOCK_TABLE: (BLOCK_LIBRARY, BLOCKS),
 }
 RELEASE_VERSION = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 FROZEN_PATHS = (
@@ -172,6 +176,40 @@ def collect_library(root):
     return records, digests
 
 
+def check_blocks(root):
+    """Check native block folders without adding a separate catalogue."""
+    root = root.resolve()
+    library = root / BLOCKS
+    names = set()
+    if not library.is_dir() or library.resolve() != library:
+        raise ValueError(f"{BLOCKS}: expected a regular design block library directory")
+    for folder in sorted(library.iterdir()):
+        if folder.name == ".gitkeep":
+            continue
+        name = folder.stem
+        relative = folder.relative_to(root)
+        if (folder.suffix != ".kicad_block" or not folder.is_dir() or folder.is_symlink()
+                or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*_R[1-9][0-9]*", name)):
+            raise ValueError(f"{relative}: expected a versioned folder such as Sensor_Input_RC_R1.kicad_block")
+        if name.casefold() in names:
+            raise ValueError(f"{relative}: design block names must be unique on case-insensitive filesystems")
+        names.add(name.casefold())
+        metadata = relative / f"{name}.json"
+        if not isinstance(json.loads(read_asset(root, metadata)), dict):
+            raise ValueError(f"{metadata}: expected KiCad design block metadata")
+        if not read_asset(root, relative / "README.md").strip():
+            raise ValueError(f"{relative}: describe the design block's interface and layout assumptions")
+        fragments = 0
+        for kind in ("kicad_sch", "kicad_pcb"):
+            path = relative / f"{name}.{kind}"
+            if (root / path).exists() or (root / path).is_symlink():
+                read_kicad(read_asset(root, path), kind, path)
+                fragments += 1
+        if not fragments:
+            raise ValueError(f"{relative}: expected a native schematic or PCB fragment")
+    return len(names)
+
+
 def check_frozen_files(root, base):
     commit = subprocess.run(
         ["git", "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}"],
@@ -187,6 +225,22 @@ def check_frozen_files(root, base):
             "existing catalogue revisions and their CAD files are immutable; "
             "add a revision and a new filename for changed assets:\n  " + "\n  ".join(paths)
         )
+    block_changes = subprocess.run(
+        ["git", "diff", "--name-only", "-z", "--no-renames", commit, "--", BLOCKS.as_posix()],
+        cwd=root, check=True, capture_output=True, text=True,
+    ).stdout.split("\0")
+    revisions = set()
+    for path in filter(None, block_changes):
+        relative = Path(path).relative_to(BLOCKS)
+        if relative.parts and relative.parts[0].endswith(".kicad_block"):
+            revisions.add((BLOCKS / relative.parts[0]).as_posix())
+    if revisions:
+        existing = subprocess.run(
+            ["git", "ls-tree", "-d", "--name-only", commit, "--", *sorted(revisions)],
+            cwd=root, check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        if existing:
+            raise ValueError("Existing design blocks are immutable. Save changes under a new revision:\n" + existing)
 
 
 def table_field(entry, name, table):
@@ -226,6 +280,8 @@ def link_project(project, library=ROOT):
         raise ValueError(f"{project}: pass the path to a KiCad .kicad_pro file")
     if project.parent / "ecad-library" != library.resolve():
         raise ValueError("the ecad-library checkout must be beside the project's .kicad_pro file")
+    if not (library / BLOCKS).is_dir():
+        raise ValueError(f"{library}: use a published release containing {BLOCK_LIBRARY}")
 
     changes = {}
     for name in LIBRARY_TABLES:
@@ -238,7 +294,7 @@ def link_project(project, library=ROOT):
         check_table(source)
         changes[destination] = source.read_bytes()
 
-    # Check both tables for conflicts before updating either one.
+    # Check all tables for conflicts before updating any.
     for destination, content in changes.items():
         with TemporaryDirectory(dir=project.parent) as scratch:
             staged = Path(scratch) / destination.name
@@ -256,6 +312,7 @@ def release_manifest(root, release_tag):
         raise ValueError("a release manifest requires a clean Git checkout")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     records, digests = collect_library(root)
+    check_blocks(root)
     return json_bytes({
         "schema_version": 1,
         "release_tag": release_tag,
@@ -287,9 +344,10 @@ def main():
 
         if args.command == "check":
             records, _ = collect_library(ROOT)
+            blocks = check_blocks(ROOT)
             if args.base:
                 check_frozen_files(ROOT, args.base)
-            print(f"Validated {len(records)} part revision(s).")
+            print(f"Validated {len(records)} part revision(s) and {blocks} design block revision(s).")
         else:
             data = release_manifest(ROOT, args.release_tag)
             output = ROOT / "dist/parts-manifest.json"

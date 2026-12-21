@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from test_library import FIXTURE, FOOTPRINT, SYMBOL, commit_fixture, git
 from tools import approval
-from tools.library import ROOT, link_project, release_manifest
+from tools.library import BLOCK_TABLE, LIBRARY_TABLES, ROOT, link_project, release_manifest
 from tools.verify_board import check_library_sources, verify_board
 
 TAG = "v1.2.3"
@@ -197,10 +197,12 @@ class BoardTest(unittest.TestCase):
         self.published.assert_not_called()
 
     def test_board_cannot_store_component_libraries_or_catalogue_records(self):
-        tables = {self.project.parent / name for name in ("fp-lib-table", "sym-lib-table")}
+        tables = {self.project.parent / name for name in LIBRARY_TABLES}
         for name in ("design/test.KICAD_MOD", "old.pretty/.gitkeep", "x.kicad_symdir/README",
-                     "parts/HLUPV-FIXTURE/1.json", "other.kicad_dbl", "backup/sym-lib-table"):
-            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "component definitions|unexpected"):
+                     "parts/HLUPV-FIXTURE/1.json", "other.kicad_dbl", "backup/sym-lib-table",
+                     "local.kicad_blocks/Fixture_R1.kicad_block/Fixture_R1.kicad_pcb",
+                     "backup/design-block-lib-table"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "definitions|unexpected|design block libraries"):
                 check_library_sources(self.board, self.project, tables | {self.board / name})
         model = self.board / "simulation.lib"
         model.write_text("* SPICE model")
@@ -208,6 +210,12 @@ class BoardTest(unittest.TestCase):
         model.write_text("EESchema-LIBRARY Version 2.4")
         with self.assertRaisesRegex(ValueError, "legacy component libraries"):
             check_library_sources(self.board, self.project, tables | {model})
+
+    def test_design_block_table_must_point_to_shared_library(self):
+        table = self.project.parent / BLOCK_TABLE
+        table.write_text(table.read_text().replace("/ecad-library/", "/board-only/"))
+        self.rejects("register only HLUPV_Blocks")
+        self.published.assert_not_called()
 
     def test_disabled_mapping_is_rejected(self):
         path = self.project.parent / "sym-lib-table"

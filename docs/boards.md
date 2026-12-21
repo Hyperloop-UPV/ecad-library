@@ -12,10 +12,10 @@ From the folder containing `Board.kicad_pro`, run the following once with
 ```sh
 git submodule add https://github.com/Hyperloop-UPV/ecad-library.git ecad-library
 uv run --project ecad-library --locked python ecad-library/tools/library.py link-project Board.kicad_pro
-git add -- ecad-library sym-lib-table fp-lib-table
+git add -- ecad-library sym-lib-table fp-lib-table design-block-lib-table
 ```
 
-Commit `.gitmodules`, the submodule pointer and both tables. `${KIPRJMOD}`
+Commit `.gitmodules`, the submodule pointer and the three tables. `${KIPRJMOD}`
 means the directory containing the KiCad project. The [table templates](../templates/board/)
 give every designer the same mappings:
 
@@ -23,10 +23,11 @@ give every designer the same mappings:
 |---|---|---|
 | `sym-lib-table` | `HLUPV_Parts` | `ecad-library/symbols/HLUPV_Parts.kicad_symdir/` |
 | `fp-lib-table` | `HLUPV_Footprints` | `ecad-library/footprints/HLUPV_Footprints.pretty/` |
+| `design-block-lib-table` | `HLUPV_Blocks` | `ecad-library/blocks/HLUPV_Blocks.kicad_blocks/` |
 
 `link-project` fills missing or empty tables and leaves correct mappings
-unchanged. If either table points elsewhere or registers another library,
-setup stops before writing either file. Move reusable parts to the shared
+unchanged. If a table points elsewhere or registers another library,
+setup stops before writing any file. Move reusable parts to the shared
 catalogue and update their references before removing old mappings.
 
 KiCad embeds symbol definitions and footprint instances in the design files
@@ -99,9 +100,10 @@ block the check. No code from the board's library pin runs.
 
 ## What the check verifies
 
-- Both tables must point exclusively to the shared libraries. Extra tables,
-  standalone KiCad symbol and footprint files, and catalogue revision files
-  committed to the board repository fail the check, even when unused.
+- The project tables must point exclusively to the shared libraries. Extra
+  tables, standalone KiCad symbol and footprint files, design block
+  libraries and catalogue revision files committed to the board repository
+  fail the check, even when unused.
 - Every physical symbol, including DNP, off-board, BOM-excluded and
   placement-excluded parts. The checker follows sheet instances, checks
   multi-unit identities, examines KiCad variant fields, and checks cached

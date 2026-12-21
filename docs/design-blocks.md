@@ -1,0 +1,66 @@
+# Shared KiCad design blocks
+
+Use the **HLUPV_Blocks** project library for recurring circuits with a clear
+interface. Publish both the schematic and the placed and routed layout when
+placement or routing matters. A board pins the library release in its
+`ecad-library` submodule.
+
+## Place a block
+
+1. In the **Schematic Editor**, open **View → Panels → Design Blocks**.
+   Select a released revision, for example `Sensor_Input_RC_R1`, and enable
+   **Place as group** before inserting it. Let KiCad assign references for
+   the destination design.
+2. Connect the block at its interface and run **Update PCB from Schematic**
+   with **Group footprints based on symbol groups** enabled.
+3. In the **PCB Editor**, select the resulting group. Choose **Apply Design
+   Block Layout** from its context menu. This applies the saved placement,
+   routing and other PCB objects. For PCB-only mechanical patterns, use
+   KiCad's direct layout block placement instead.
+4. Read the block's note and check its assumptions on the destination
+   board. Review the surrounding copper, return paths, stackup and
+   external connections. Run `hw check` and review the result with the board.
+
+The KiCad group's **Library link**, such as
+`HLUPV_Blocks:Sensor_Input_RC_R1`, is the origin of the placed copy.
+Keep the group and its link when editing so the origin stays visible in
+KiCad and searchable in Git. For example, from a board repository:
+
+```sh
+git grep -F 'HLUPV_Blocks:Sensor_Input_RC_R1' -- design/
+```
+
+The link records where the design started. The board owns its placed
+objects and can adapt them. A library pin update leaves those objects
+intact. Review and apply a later block fix in a board PR. Update the group
+link when adopting an entire new revision, rather than relabelling a
+locally modified copy as a different release.
+
+## Contribute or revise a block
+
+1. Work on a library branch in your `ecad-library` authoring clone. In a
+   disposable copy of the source project, point the project-specific
+   `HLUPV_Blocks` entry at the authoring clone's
+   `blocks/HLUPV_Blocks.kicad_blocks`. Make this change in KiCad's library
+   table editor. The board repository keeps its normal submodule mapping.
+2. Select the circuit and save it from KiCad's **Design Blocks** panel under
+   a descriptive revisioned name such as `Sensor_Input_RC_R1`. In the PCB
+   Editor, select the matching footprints and layout and save them to the
+   same block. Keep the saved schematic and layout references matched within
+   the block; KiCad remaps them during insertion. Keep board-specific outline,
+   connectors, or routes to the rest of the board out unless they are part of
+   the reusable design.
+3. Put a short `README.md` in the `.kicad_block` directory. Describe its
+   purpose, connections, operating limits, and what must be preserved or
+   rechecked when transplanting the layout. Link to evidence or source
+   design where available. Use KiCad's native description and keywords for
+   search in the editor.
+4. Open an `ecad-library` PR for independent review. Review component
+   revisions, the reusable interface and the layout as a pair. Publish
+   through the normal [immutable library release](releases.md). A fix uses
+   a new block name ending in `_R2`, `_R3`, etc.; the old directory remains
+   intact. The board's **Verified parts** check still checks every physical
+   part copied from the block.
+
+See KiCad's guides for [schematic design blocks](https://docs.kicad.org/10.0/en/eeschema/eeschema.html#schematic-design-blocks)
+and [applying a saved layout](https://docs.kicad.org/10.0/en/pcbnew/pcbnew.html#applying_layouts_to_design_blocks_from_a_schematic).
