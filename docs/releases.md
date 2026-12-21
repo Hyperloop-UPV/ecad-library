@@ -11,11 +11,13 @@
    is marked **Immutable**. If a job fails, inspect the tag and any draft
    release before retrying. Never move a published tag.
 
-The first job checks the active review rules and validates the catalogue.
+The first job checks the active review rules and validates the catalogue
+and native design blocks.
 The publishing job attests `parts-manifest.json`, tags the validated commit,
 publishes the manifest and checks immutability. The manifest identifies the
 commit, tag, part revisions and SHA-256 digests of the records and CAD files.
-Boards [adopt a release explicitly](boards.md#update-the-library).
+The tagged commit also contains the reviewed design block revisions and their
+notes. Boards [adopt a release explicitly](boards.md#update-the-library).
 
 ## Repository administration
 

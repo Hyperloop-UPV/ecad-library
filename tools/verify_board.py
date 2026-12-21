@@ -116,6 +116,8 @@ def check_library_sources(board, project, paths):
         suffix = path.suffix.lower()
         if path.name.lower() in LIBRARY_TABLES and path not in tables:
             raise ValueError(f"{relative}: unexpected KiCad library table")
+        if any(part.lower().endswith((".kicad_blocks", ".kicad_block")) for part in relative.parts):
+            raise ValueError(f"{relative}: design block libraries belong in ecad-library")
         if (suffix in {".kicad_sym", ".kicad_mod", ".kicad_dbl", ".kicad_httplib"}
                 or any(part.lower().endswith((".pretty", ".kicad_symdir")) for part in relative.parts)
                 or re.search(r"(^|/)parts/HLUPV-[^/]+/[0-9]+\.json$", relative.as_posix(), re.I)):
@@ -127,7 +129,7 @@ def check_library_sources(board, project, paths):
                     raise ValueError(f"{relative}: legacy component libraries are not allowed")
     for table in sorted(tables):
         if table not in paths:
-            raise ValueError(f"{table}: commit both KiCad library tables beside the project")
+            raise ValueError(f"{table}: commit the shared library tables beside the project")
         check_table(table)
 
 

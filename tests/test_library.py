@@ -7,7 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.library import FOOTPRINTS, ROOT, SYMBOLS, check_frozen_files, collect_library, link_project, release_manifest
+from tools.library import (
+    BLOCKS, BLOCK_TABLE, FOOTPRINTS, ROOT, SYMBOLS,
+    check_blocks, check_frozen_files, collect_library, link_project, release_manifest,
+)
 
 FIXTURE = Path(__file__).parent / "fixtures/library"
 SYMBOL = SYMBOLS / "HLUPV-FIXTURE_R1.kicad_sym"
@@ -83,9 +86,9 @@ class LibraryTest(unittest.TestCase):
         git(self.scratch, "-c", "protocol.file.allow=always", "clone", "--recurse-submodules", str(board), str(fresh))
         library = fresh / "ecad-library"
         self.assertEqual(git(library, "rev-parse", "HEAD"), pinned)
-        for table, asset in (("sym-lib-table", SYMBOL), ("fp-lib-table", FOOTPRINT)):
-            self.assertIn("${KIPRJMOD}/ecad-library/" + asset.parent.as_posix(), (fresh / table).read_text())
-            self.assertTrue((library / asset).is_file())
+        for table, directory in (("sym-lib-table", SYMBOLS), ("fp-lib-table", FOOTPRINTS), (BLOCK_TABLE, BLOCKS)):
+            self.assertIn("${KIPRJMOD}/ecad-library/" + directory.as_posix(), (fresh / table).read_text())
+            self.assertTrue((library / directory).is_dir())
         self.assertEqual(git(fresh, "status", "--porcelain"), "")
 
     def test_record_cannot_mark_itself_verified(self):
@@ -115,6 +118,29 @@ class LibraryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "immutable"):
             check_frozen_files(self.root, "HEAD")
 
+    def test_native_block_layout_cannot_be_added_to_a_published_revision(self):
+        first = self.root / BLOCKS / "Fixture_R1.kicad_block"
+        first.mkdir()
+        (first / "Fixture_R1.kicad_sch").write_text("(kicad_sch)")
+        (first / "Fixture_R1.json").write_text('{"description": "Fixture", "keywords": "", "fields": {}}')
+        (first / "README.md").write_text("Synthetic fixture assumptions.")
+        self.assertEqual(check_blocks(self.root), 1)
+        base = commit_fixture(self.root)
+
+        second = self.root / BLOCKS / "Fixture_R2.kicad_block"
+        second.mkdir()
+        for file in first.iterdir():
+            shutil.copyfile(file, second / file.name.replace("Fixture_R1", "Fixture_R2"))
+        (second / "Fixture_R2.kicad_pcb").write_text("(kicad_pcb)")
+        git(self.root, "add", ".")
+        self.assertEqual(check_blocks(self.root), 2)
+        check_frozen_files(self.root, base)
+
+        (first / "Fixture_R1.kicad_pcb").write_text("(kicad_pcb)")
+        git(self.root, "add", ".")
+        with self.assertRaisesRegex(ValueError, "immutable"):
+            check_frozen_files(self.root, base)
+
     @unittest.skipUnless(shutil.which("kicad-cli"), "KiCad CLI is not installed")
     def test_native_assets_render_in_kicad(self):
         config = self.scratch / "config"
@@ -139,10 +165,11 @@ class ProjectLinkTest(unittest.TestCase):
         self.project.write_text("{}")
         self.library = self.board / "ecad-library"
         shutil.copytree(ROOT / "templates/board", self.library / "templates/board")
+        (self.library / BLOCKS).mkdir(parents=True)
 
-    def test_adds_both_tables_to_a_new_project(self):
+    def test_adds_shared_tables_to_a_new_project(self):
         changes = link_project(self.project, self.library)
-        self.assertEqual({path.name for path in changes}, {"sym-lib-table", "fp-lib-table"})
+        self.assertEqual({path.name for path in changes}, {"sym-lib-table", "fp-lib-table", BLOCK_TABLE})
         for path in changes:
             self.assertEqual(path.read_bytes(), (self.library / "templates/board" / path.name).read_bytes())
 
@@ -165,11 +192,12 @@ class ProjectLinkTest(unittest.TestCase):
         self.assertEqual(table.read_bytes(), original)
         self.assertFalse((self.board / "fp-lib-table").exists())
 
-    def test_conflict_leaves_both_tables_untouched(self):
+    def test_conflict_leaves_all_tables_untouched(self):
         table = self.board / "fp-lib-table"
         original = b'(fp_lib_table (version 7) (lib (name "HLUPV_Footprints")(type "KiCad")(uri "other.pretty")))\n'
         table.write_bytes(original)
         with self.assertRaisesRegex(ValueError, "register only HLUPV_Footprints"):
             link_project(self.project, self.library)
         self.assertFalse((self.board / "sym-lib-table").exists())
+        self.assertFalse((self.board / BLOCK_TABLE).exists())
         self.assertEqual(table.read_bytes(), original)
