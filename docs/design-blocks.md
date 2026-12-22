@@ -38,11 +38,18 @@ locally modified copy as a different release.
 
 ## Contribute or revise a block
 
-1. Work on a library branch in your `ecad-library` authoring clone. In a
-   disposable copy of the source project, point the project-specific
-   `HLUPV_Blocks` entry at the authoring clone's
-   `blocks/HLUPV_Blocks.kicad_blocks`. Make this change in KiCad's library
-   table editor. The board repository keeps its normal submodule mapping.
+1. Work on a feature branch in your `ecad-library` authoring clone. Create a
+   standalone development project outside that checkout:
+
+   ```sh
+   hw --workspace /path/to/ecad-library block init /path/to/block-workbench
+   ```
+
+   The workbench keeps the board-style `design/ecad-library` submodule for
+   component previews, while its project-local `HLUPV_Blocks` table points to
+   the authoring checkout. If the block needs provisional components, create
+   them there with `hw part new ... --no-submit`, then stage them from the
+   workbench with `hw --workspace /path/to/ecad-library library add <IDs>`.
 2. Select the circuit and save it from KiCad's **Design Blocks** panel under
    a descriptive revisioned name such as `Sensor_Input_RC_R1`. In the PCB
    Editor, select the matching footprints and layout and save them to the
@@ -55,7 +62,12 @@ locally modified copy as a different release.
    rechecked when transplanting the layout. Link to evidence or source
    design where available. Use KiCad's native description and keywords for
    search in the editor.
-4. Open an `ecad-library` PR for independent review. Review component
+4. Commit development checkpoints to the feature branch. A collaborator can
+   check out that ECAD commit and initialize a workbench against their checkout
+   to continue. Share provisional part branches as needed so the draft parts
+   referenced by the workbench can be restored. Validate a completed block
+   with `uv run --locked python tools/library.py check`.
+5. Open an `ecad-library` PR for independent review. Review component
    revisions, the reusable interface and the layout as a pair. Publish
    through the normal [immutable library release](releases.md). A fix uses
    a new block name ending in `_R2`, `_R3`, etc.; the old directory remains
