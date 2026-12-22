@@ -35,9 +35,11 @@ def commit_fixture(root):
 def make_footprintless(root):
     record = json.loads((root / RECORD).read_bytes())
     record["footprint"] = None
+    record.pop("models", None)
     del record["provenance"]["footprint"]
     (root / RECORD).write_text(json.dumps(record))
     (root / FOOTPRINT).unlink()
+    (root / FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step").unlink()
     symbol = root / SYMBOL
     symbol.write_text(symbol.read_text().replace("(on_board yes)", "(on_board no)")
                       .replace('"Footprint" "HLUPV_Footprints:Fixture_TwoPads"', '"Footprint" ""'))
@@ -71,14 +73,6 @@ def make_3d_model(root):
     record = json.loads(record_path.read_text())
     record["models"] = ["Fixture.step"]
     record_path.write_text(json.dumps(record))
-    footprint_path = root / FOOTPRINT
-    text = footprint_path.read_text().replace(
-        "\n)",
-        '\n  (model "${KIPRJMOD}/ecad-library/footprints/HLUPV_Footprints.pretty/'
-        'Fixture_TwoPads.3dshapes/Fixture.step" (offset (xyz 0 0 0)) '
-        '(scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))\n)',
-    )
-    footprint_path.write_text(text)
     model_path = root / FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step"
     model_path.parent.mkdir(exist_ok=True)
     model_path.write_bytes(b"fixture STEP model")
@@ -104,7 +98,12 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(manifest["parts"][0]["symbol"], "HLUPV_Parts:HLUPV-FIXTURE_R1")
         self.assertEqual(manifest["files"], {
             path.as_posix(): hashlib.sha256((self.root / path).read_bytes()).hexdigest()
-            for path in (RECORD, SYMBOL, FOOTPRINT)
+            for path in (
+                RECORD,
+                SYMBOL,
+                FOOTPRINT,
+                FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step",
+            )
         })
 
     def test_manifest_requires_a_clean_checkout_and_release_version(self):
@@ -170,6 +169,21 @@ class LibraryTest(unittest.TestCase):
         path = self.root / FOOTPRINT
         path.write_text(path.read_text().replace("Fixture.step", "missing.step"))
         with self.assertRaisesRegex(ValueError, "3D model references"):
+            collect_library(self.root)
+
+    def test_template_can_track_a_3d_model(self):
+        make_passive_template(self.root)
+        make_3d_model(self.root)
+        records, files = collect_library(self.root)
+        self.assertEqual(records[0]["record_type"], "template")
+        self.assertIn(FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step", files)
+
+    def test_footprint_backed_record_requires_a_model(self):
+        record_path = self.root / RECORD
+        record = json.loads(record_path.read_text())
+        record.pop("models")
+        record_path.write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "models"):
             collect_library(self.root)
 
     def test_production_catalogue_contains_no_test_parts(self):

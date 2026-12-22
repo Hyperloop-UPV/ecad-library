@@ -103,10 +103,14 @@ class Catalogue:
             raise ValueError(f"{location}: unverified Part ID / Part Revision {key!r}")
         entry = self.entries[key]
         if key not in self.cache:
-            symbol, *footprint_files = (self.library / path for path in entry["assets"])
+            assets = [self.library / path for path in entry["assets"]]
+            symbol = next(path for path in assets if path.suffix == ".kicad_sym")
+            footprint_files = [path for path in assets if path.suffix == ".kicad_mod"]
             footprint = None
             if footprint_files:
-                (path,) = footprint_files
+                if len(footprint_files) != 1:
+                    raise ValueError(f"{location}: release manifest has multiple footprints")
+                path = footprint_files[0]
                 footprint = read_kicad(path.read_bytes(), "footprint", path)
             self.cache[key] = (
                 json.loads((self.library / entry["record"]).read_bytes()),

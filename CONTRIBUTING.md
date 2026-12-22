@@ -68,9 +68,11 @@ origin, orientation, fabrication outline and closed courtyard. Document
 intentionally unmatched numbered pads in `unrepresented_pads`. Inherit board
 clearances unless a specific requirement justifies an override.
 
-**3D models.** Store licensed `.step`, `.stp` or `.wrl` models under the
-footprint's `<name>.3dshapes/` directory. Declare the filenames in the part
-record's `models` array and point the footprint's model entries into
+**3D models.** Every part or template with a PCB footprint must include at
+least one licensed `.step`, `.stp` or `.wrl` model under the footprint's
+`<name>.3dshapes/` directory. Schematic-only records with `"footprint": null`
+do not need a model. Declare the filenames in the part record's `models` array
+and point the footprint's model entries into
 `${KIPRJMOD}/ecad-library/footprints/HLUPV_Footprints.pretty/`. Model files are
 release-manifest assets and are immutable after publication.
 

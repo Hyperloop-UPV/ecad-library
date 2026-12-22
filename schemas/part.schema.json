@@ -41,6 +41,7 @@
     "models": {
       "description": "3D model filenames stored beside this footprint's .3dshapes folder.",
       "type": "array",
+      "minItems": 1,
       "uniqueItems": true,
       "items": {
         "type": "string",
@@ -153,7 +154,10 @@
         },
         "properties": {"provenance": {"not": {"required": ["footprint"]}}}
       },
-      "else": {"properties": {"provenance": {"required": ["footprint"]}}}
+      "else": {
+        "required": ["models"],
+        "properties": {"provenance": {"required": ["footprint"]}}
+      }
     }
   ],
   "$defs": {

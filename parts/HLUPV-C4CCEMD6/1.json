@@ -10,7 +10,7 @@
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     },
     "footprint": {
-      "source": "KiCad library contributors; Resistor_SMD:R_0603_1608Metric; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23",
+      "source": "KiCad library contributors; Resistor_SMD:R_0603_1608Metric; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23; 3D model R_0603_1608Metric.step SHA256:32b60678d47a12a7c1082f3a49467c04daffd3ae5ba74442ec7be33d7b94baf5",
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     }
   },
@@ -21,5 +21,8 @@
     "Tolerance",
     "Voltage",
     "Power"
+  ],
+  "models": [
+    "R_0603_1608Metric.step"
   ]
 }
