@@ -66,6 +66,24 @@ def make_passive_template(root, kind="resistor"):
     symbol.write_text(text)
 
 
+def make_3d_model(root):
+    record_path = root / RECORD
+    record = json.loads(record_path.read_text())
+    record["models"] = ["Fixture.step"]
+    record_path.write_text(json.dumps(record))
+    footprint_path = root / FOOTPRINT
+    text = footprint_path.read_text().replace(
+        "\n)",
+        '\n  (model "${KIPRJMOD}/ecad-library/footprints/HLUPV_Footprints.pretty/'
+        'Fixture_TwoPads.3dshapes/Fixture.step" (offset (xyz 0 0 0)) '
+        '(scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))\n)',
+    )
+    footprint_path.write_text(text)
+    model_path = root / FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step"
+    model_path.parent.mkdir(exist_ok=True)
+    model_path.write_bytes(b"fixture STEP model")
+
+
 class LibraryTest(unittest.TestCase):
     def setUp(self):
         scratch = tempfile.TemporaryDirectory()
@@ -134,6 +152,24 @@ class LibraryTest(unittest.TestCase):
         record["purchase_spec"] = "unexpected"
         (self.root / RECORD).write_text(json.dumps(record))
         with self.assertRaisesRegex(ValueError, "purchase_spec"):
+            collect_library(self.root)
+
+    def test_3d_model_is_a_manifest_asset_and_must_match_footprint_reference(self):
+        make_3d_model(self.root)
+        records, files = collect_library(self.root)
+        model = FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step"
+        self.assertIn(model, files)
+        self.assertIn(model.as_posix(), records[0]["assets"])
+        commit = commit_fixture(self.root)
+        check_frozen_files(self.root, commit)
+        (self.root / model).write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "immutable"):
+            check_frozen_files(self.root, commit)
+
+        make_3d_model(self.root)
+        path = self.root / FOOTPRINT
+        path.write_text(path.read_text().replace("Fixture.step", "missing.step"))
+        with self.assertRaisesRegex(ValueError, "3D model references"):
             collect_library(self.root)
 
     def test_production_catalogue_contains_no_test_parts(self):

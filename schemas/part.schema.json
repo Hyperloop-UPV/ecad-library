@@ -38,6 +38,17 @@
         }
       }
     },
+    "models": {
+      "description": "3D model filenames stored beside this footprint's .3dshapes folder.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 5,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+-]*\\.(?:step|stp|wrl)$"
+      }
+    },
     "datasheet": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"},
     "purchase_spec": {"$ref": "#/$defs/text"},
     "manufacturer_parts": {
@@ -86,6 +97,7 @@
         ]},
         "properties": {
           "footprint": {"type": "string"},
+          "models": {"type": "array"},
           "template_type": {"enum": ["resistor", "capacitor", "component"]}
         }
       },
@@ -133,7 +145,12 @@
     {
       "if": {"properties": {"footprint": {"type": "null"}}},
       "then": {
-        "not": {"required": ["unrepresented_pads"]},
+        "not": {
+          "anyOf": [
+            {"required": ["unrepresented_pads"]},
+            {"required": ["models"]}
+          ]
+        },
         "properties": {"provenance": {"not": {"required": ["footprint"]}}}
       },
       "else": {"properties": {"provenance": {"required": ["footprint"]}}}

@@ -30,6 +30,9 @@ FROZEN_PATHS = (
     ":(glob)parts/**/*.json",
     ":(glob)symbols/**/*.kicad_sym",
     ":(glob)footprints/**/*.kicad_mod",
+    ":(glob)footprints/**/*.step",
+    ":(glob)footprints/**/*.stp",
+    ":(glob)footprints/**/*.wrl",
 )
 
 
@@ -133,6 +136,22 @@ def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, fo
     if extra != documented:
         actual = ", ".join(sorted(extra)) or "none"
         raise ValueError(f"{footprint_path}: unrepresented_pads must describe exactly these pads: {actual}")
+    model_forms = forms(footprint, "model")
+    declared_models = part.get("models", [])
+    expected_models = {
+        f"${{KIPRJMOD}}/ecad-library/{(footprint_path.parent / (part['footprint'] + '.3dshapes') / name).as_posix()}"
+        for name in declared_models
+    }
+    found_models = {
+        model[1]
+        for model in model_forms
+        if len(model) > 1 and isinstance(model[1], str)
+        and model[1].startswith("${KIPRJMOD}/ecad-library/footprints/")
+    }
+    if found_models != expected_models:
+        raise ValueError(
+            f"{footprint_path}: footprint 3D model references must agree with the record's models"
+        )
 
 
 def collect_library(root):
@@ -170,6 +189,9 @@ def collect_library(root):
             if previous != footprint_path:
                 raise ValueError(f"{footprint_path}: name collides with {previous} on case-insensitive filesystems")
             assets[footprint_path] = read_asset(root, footprint_path)
+            for model_name in part.get("models", []):
+                model_path = footprint_path.parent / f"{footprint_name}.3dshapes" / model_name
+                assets[model_path] = read_asset(root, model_path)
         footprint_data = assets[footprint_path] if footprint_path is not None else None
         inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data)
 
@@ -187,7 +209,14 @@ def collect_library(root):
             "assets": [asset.as_posix() for asset in assets],
         })
 
-    for directory, extension in ((Path("symbols"), "*.kicad_sym"), (Path("footprints"), "*.kicad_mod")):
+    asset_patterns = (
+        (Path("symbols"), "*.kicad_sym"),
+        (Path("footprints"), "*.kicad_mod"),
+        (Path("footprints"), "*.step"),
+        (Path("footprints"), "*.stp"),
+        (Path("footprints"), "*.wrl"),
+    )
+    for directory, extension in asset_patterns:
         for path in sorted((root / directory).rglob(extension)):
             relative = path.relative_to(root)
             if relative not in digests:
