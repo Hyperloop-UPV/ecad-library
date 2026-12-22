@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-Y5R8R1DX",
+  "revision": 1,
+  "description": "Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)",
+  "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+  "provenance": {
+    "symbol": {
+      "source": "KiCad library contributors; Connector_Generic:Conn_01x02; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:b40057d620867e58e8c3d1be9ab822bba6955e76ccfc566fd0945eedcf527fd3; symbol Conn_01x02 adapted for HLUPV-Y5R8R1DX_R1 (identity and fields)",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    },
+    "footprint": {
+      "source": "KiCad library contributors; Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:5301303268f72ba9cc94b7fdbac355951933e6854272ce8d300b679b86b5d45d; 3D model PinHeader_1x02_P2.54mm_Vertical.step SHA256:1015a6c655d327ce167862d989f5f32be2eb60548ebe2375847677a84ac229c1",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    }
+  },
+  "manufacturer_parts": [
+    {
+      "manufacturer": "Molex",
+      "mpn": "22-28-4020"
+    }
+  ],
+  "datasheet": "https://octopart.com/datasheet/molex/22-28-4020",
+  "models": [
+    "PinHeader_1x02_P2.54mm_Vertical.step"
+  ]
+}
