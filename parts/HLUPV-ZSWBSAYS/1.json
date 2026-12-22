@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-ZSWBSAYS",
+  "revision": 1,
+  "description": "High-Speed CAN Transceiver, separate VIO, silent mode, SOIC-8",
+  "footprint": "SO-8_3.9x4.9mm_P1.27mm",
+  "provenance": {
+    "symbol": {
+      "source": "KiCad library contributors; Interface_CAN_LIN:TJA1051T-3; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:64bf9bafa1dbbe4818d3ecc6e064403ca79c87ef5bbea2f191d30a975bee598d; symbol TJA1051T-3 adapted for HLUPV-ZSWBSAYS_R1 (identity and fields)",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    },
+    "footprint": {
+      "source": "KiCad library contributors; Package_SO:SO-8_3.9x4.9mm_P1.27mm; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:d504740fc3f9662291c1bec5dbc072e7cc9cab47cece953401bb686ef08df399; 3D model SO-8_3.9x4.9mm_P1.27mm.step SHA256:3a43c30f85df84a46f7a811d70f537f4954705952036b0e4529a19de2e15a1f2",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    }
+  },
+  "manufacturer_parts": [
+    {
+      "manufacturer": "NXP",
+      "mpn": "TJA1051T-3"
+    }
+  ],
+  "datasheet": "https://www.mouser.es/datasheet/3/118/1/TJA1051.pdf",
+  "models": [
+    "SO-8_3.9x4.9mm_P1.27mm.step"
+  ]
+}
