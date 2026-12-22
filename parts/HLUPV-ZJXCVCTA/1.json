@@ -10,7 +10,7 @@
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     },
     "footprint": {
-      "source": "KiCad library contributors; Capacitor_SMD:C_0603_1608Metric; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:fe0dbfefbb181a0466f93a8de52d84ba7b00fcd9acdbb69575f4128a0af4e405",
+      "source": "KiCad library contributors; Capacitor_SMD:C_0603_1608Metric; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:fe0dbfefbb181a0466f93a8de52d84ba7b00fcd9acdbb69575f4128a0af4e405; 3D model C_0603_1608Metric.step SHA256:e202db88bfc46496686a9b65ac164c084e6ef5e78c91250947c09515db5f9695",
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     }
   },
@@ -21,5 +21,8 @@
     "Tolerance",
     "Voltage",
     "Dielectric"
+  ],
+  "models": [
+    "C_0603_1608Metric.step"
   ]
 }

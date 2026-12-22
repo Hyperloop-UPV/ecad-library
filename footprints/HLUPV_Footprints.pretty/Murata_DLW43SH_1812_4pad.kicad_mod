@@ -220,7 +220,7 @@
 		(uuid "64b6842f-e8e8-47b6-b0ab-c22c7e65ebe3")
 	)
 	(embedded_fonts no)
-	(model "${KIPRJMOD}/../../libraries/3dmodels/Murata_DLW43SH510XK2L.step"
+	(model "${KIPRJMOD}/ecad-library/footprints/HLUPV_Footprints.pretty/Murata_DLW43SH_1812_4pad.3dshapes/Murata_DLW43SH510XK2L.step"
 		(offset
 			(xyz 0 0 0)
 		)

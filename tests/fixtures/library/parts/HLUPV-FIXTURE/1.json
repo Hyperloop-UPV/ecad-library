@@ -4,6 +4,7 @@
   "revision": 1,
   "description": "Synthetic two-pad test fixture, never a library part",
   "footprint": "Fixture_TwoPads",
+  "models": ["Fixture.step"],
   "purchase_spec": "Synthetic test data with no purchasable equivalent",
   "provenance": {
     "symbol": {"source": "Synthetic test fixture", "license": "CC0-1.0"},

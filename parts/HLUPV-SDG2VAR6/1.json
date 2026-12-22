@@ -10,7 +10,7 @@
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     },
     "footprint": {
-      "source": "SnapMagic (formerly SnapEDA); Murata DLW43SH510XK2L CAD footprint; Murata_DLW43SH_1812_4pad.kicad_mod; SHA256:d74695bda0624cd47bc1185f86d5fc8fe8d2f5dbe553bf2c0ce4a82d244cbb37",
+      "source": "SnapMagic (formerly SnapEDA); Murata DLW43SH510XK2L CAD footprint; Murata_DLW43SH_1812_4pad.kicad_mod; SHA256:d74695bda0624cd47bc1185f86d5fc8fe8d2f5dbe553bf2c0ce4a82d244cbb37; 3D model Murata_DLW43SH510XK2L.step SHA256:0aadd1fb154a6b4781b3da177a190da4047ab9921b18ed84fb7faf875f1155dd",
       "license": "CC-BY-SA-4.0 with SnapMagic Design Exception 1.0"
     }
   },
@@ -20,5 +20,8 @@
       "mpn": "DLW43SH510XK2L"
     }
   ],
-  "datasheet": "https://octopart.com/datasheet/murata/DLW43SH510XK2L"
+  "datasheet": "https://octopart.com/datasheet/murata/DLW43SH510XK2L",
+  "models": [
+    "Murata_DLW43SH510XK2L.step"
+  ]
 }
