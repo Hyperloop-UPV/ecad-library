@@ -46,8 +46,10 @@ locally modified copy as a different release.
    ```
 
    The workbench keeps the board-style `design/ecad-library` submodule for
-   component previews, while its project-local `HLUPV_Blocks` table points to
-   the authoring checkout. If the block needs provisional components, create
+   component previews. Set KiCad's `HLUPV_ECAD_AUTHORING` path in
+   **Preferences → Configure Paths** to the authoring checkout reported by the
+   command; the project table uses this variable and contains no absolute
+   machine path. If the block needs provisional components, create
    them there with `hw part new ... --no-submit`, then stage them from the
    workbench with `hw --workspace /path/to/ecad-library library add <IDs>`.
 2. Select the circuit and save it from KiCad's **Design Blocks** panel under
