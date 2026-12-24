@@ -17,8 +17,7 @@ The publishing job attests `parts-manifest.json`, tags the validated commit,
 publishes the manifest and checks immutability. The manifest identifies the
 commit, tag, part revisions and SHA-256 digests of the records and CAD files.
 Manifest schema v2 also inventories native design blocks and hashes each
-block asset. The verifier retains the v1 serializer for already-published
-releases. Boards [adopt a release explicitly](boards.md#update-the-library).
+block asset. Boards [adopt a release explicitly](boards.md#update-the-library).
 
 ## Repository administration
 
@@ -29,8 +28,8 @@ Maintain these settings before merging component changes or publishing:
   Keep at least two members and check [CODEOWNERS](../.github/CODEOWNERS)
   for errors.
 - In [Rulesets](https://github.com/Hyperloop-UPV/ecad-library/settings/rules),
-  keep the [main ruleset](../.github/rulesets/main.json) active with no bypass
-  actors. It requires code-owner approval, fresh approval after changes,
+  keep the [main ruleset](../.github/rulesets/main.json) active. It requires
+  code-owner approval, fresh approval after changes,
   resolved reviews and **Validate library** from GitHub Actions. Test these
   protections on a PR after changing them.
 - Under [General → Releases](https://github.com/Hyperloop-UPV/ecad-library/settings),
@@ -38,7 +37,4 @@ Maintain these settings before merging component changes or publishing:
   have received independent review.
 - Set the [Actions repository variable](https://github.com/Hyperloop-UPV/ecad-library/settings/variables/actions)
   `APPROVED_RELEASES_ENABLED` to `true` only after confirming the settings
-  above. Configure the repository secret `ECAD_GOVERNANCE_TOKEN` with a
-  read-only fine-grained token that can inspect repository rulesets; the
-  release workflow fails closed if it cannot verify that no main ruleset has
-  bypass actors. Disable the variable while changing these protections.
+  above. Disable the variable while changing these protections.

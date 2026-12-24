@@ -83,8 +83,8 @@ before review into `main`, including unused entries.
    default branch. Require PRs, up-to-date checks and independent code-owner
    review with stale approvals dismissed. Grant trusted maintainers ownership
    of `/.github/` in the board's `CODEOWNERS`, including the workflow and
-   `CODEOWNERS` itself. Keep bypass permissions empty. A check name alone
-   cannot prevent someone changing what the workflow runs.
+    `CODEOWNERS` itself. Keep the required review and check rules active. A
+    check name alone cannot prevent someone changing what the workflow runs.
 3. Test a valid released pin, a draft pin and a deliberately modified pad
    on separate test commits before relying on the gate. Keep the workflow's
    verifier SHA pinned independently and review updates to it separately.

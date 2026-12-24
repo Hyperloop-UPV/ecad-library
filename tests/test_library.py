@@ -89,8 +89,8 @@ class LibraryTest(unittest.TestCase):
 
     def test_manifest_identifies_commit_and_catalogue_files(self):
         commit = commit_fixture(self.root)
-        data = release_manifest(self.root, "v1.2.3", schema_version=1)
-        self.assertEqual(release_manifest(self.root, "v1.2.3", schema_version=1), data)
+        data = release_manifest(self.root, "v1.2.3")
+        self.assertEqual(release_manifest(self.root, "v1.2.3"), data)
         manifest = json.loads(data)
         self.assertEqual(manifest["source_commit"], commit)
         self.assertEqual(manifest["release_tag"], "v1.2.3")
@@ -132,27 +132,28 @@ class LibraryTest(unittest.TestCase):
         )
         self.assertTrue(set(manifest["blocks"][0]["assets"]) <= manifest["files"].keys())
 
-    def test_empty_v1_manifest_remains_valid_and_tampering_is_rejected(self):
+    def test_empty_v2_manifest_is_valid_and_old_versions_are_rejected(self):
         shutil.rmtree(self.root / "parts/HLUPV-FIXTURE")
         (self.root / SYMBOL).unlink()
         (self.root / FOOTPRINT).unlink()
         (self.root / FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step").unlink()
         commit_fixture(self.root)
 
-        data = release_manifest(self.root, "v1.2.3", schema_version=1)
+        data = release_manifest(self.root, "v1.2.3")
         manifest = verify_release_manifest(self.root, "v1.2.3", data)
-        self.assertEqual(manifest["schema_version"], 1)
+        self.assertEqual(manifest["schema_version"], 2)
         self.assertEqual(manifest["parts"], [])
         self.assertEqual(manifest["files"], {})
 
-        tampered = data.replace(b'"schema_version": 1', b'"schema_version": 3')
-        with self.assertRaisesRegex(ValueError, "unsupported parts manifest schema version"):
-            verify_release_manifest(self.root, "v1.2.3", tampered)
+        old = data.replace(b'"schema_version": 2', b'"schema_version": 1')
+        with self.assertRaisesRegex(ValueError, "requires version 2"):
+            verify_release_manifest(self.root, "v1.2.3", old)
 
-    def test_manifest_generation_rejects_unsupported_versions(self):
+    def test_manifest_verification_rejects_unknown_versions(self):
         commit_fixture(self.root)
-        with self.assertRaisesRegex(ValueError, "unsupported parts manifest schema version"):
-            release_manifest(self.root, "v1.2.3", schema_version=3)
+        with self.assertRaisesRegex(ValueError, "requires version 2"):
+            verify_release_manifest(self.root, "v1.2.3", b'{"schema_version":3}')
+
 
     def test_manifest_requires_a_clean_checkout_and_release_version(self):
         commit_fixture(self.root)

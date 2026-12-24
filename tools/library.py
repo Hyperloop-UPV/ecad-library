@@ -27,7 +27,6 @@ LIBRARY_TABLES = {
 }
 RELEASE_VERSION = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
 MANIFEST_SCHEMA_VERSION = 2
-SUPPORTED_MANIFEST_SCHEMA_VERSIONS = {1, MANIFEST_SCHEMA_VERSION}
 FROZEN_PATHS = (
     ":(glob)parts/**/*.json",
     ":(glob)symbols/**/*.kicad_sym",
@@ -355,9 +354,7 @@ def link_project(project, library=ROOT):
     return list(changes)
 
 
-def release_manifest(root, release_tag, *, schema_version=MANIFEST_SCHEMA_VERSION):
-    if type(schema_version) is not int or schema_version not in SUPPORTED_MANIFEST_SCHEMA_VERSIONS:
-        raise ValueError(f"unsupported parts manifest schema version: {schema_version!r}")
+def release_manifest(root, release_tag):
     if not RELEASE_VERSION.fullmatch(release_tag):
         raise ValueError("expected a release tag in vMAJOR.MINOR.PATCH form")
     if subprocess.check_output(["git", "status", "--porcelain"], cwd=root):
@@ -365,16 +362,6 @@ def release_manifest(root, release_tag, *, schema_version=MANIFEST_SCHEMA_VERSIO
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     records, digests = collect_library(root)
     block_count = check_blocks(root)
-    if schema_version == 1:
-        manifest = {
-            "schema_version": 1,
-            "release_tag": release_tag,
-            "source_commit": commit,
-            "parts": records,
-            "files": {path.as_posix(): digest for path, digest in digests.items()},
-        }
-        return json_bytes(manifest)
-
     blocks = []
     for folder in sorted((root / BLOCKS).glob("*.kicad_block")):
         if not folder.is_dir() or folder.is_symlink() or folder.resolve() != folder:
@@ -415,10 +402,12 @@ def verify_release_manifest(root, release_tag, data):
     if not isinstance(manifest, dict):
         raise ValueError(f"{release_tag}: expected a parts manifest object")
     version = manifest.get("schema_version")
-    try:
-        expected = release_manifest(root, release_tag, schema_version=version)
-    except ValueError as error:
-        raise ValueError(f"{release_tag}: invalid attested manifest: {error}") from error
+    if type(version) is not int or version != MANIFEST_SCHEMA_VERSION:
+        raise ValueError(
+            f"{release_tag}: invalid attested manifest: unsupported schema version {version!r}; "
+            f"this development checkout requires version {MANIFEST_SCHEMA_VERSION}"
+        )
+    expected = release_manifest(root, release_tag)
     if data != expected:
         raise ValueError(f"{release_tag}: catalogue or CAD files differ from the attested manifest")
     return manifest
