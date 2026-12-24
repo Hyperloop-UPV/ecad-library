@@ -17,7 +17,11 @@ The publishing job attests `parts-manifest.json`, tags the validated commit,
 publishes the manifest and checks immutability. The manifest identifies the
 commit, tag, part revisions and SHA-256 digests of the records and CAD files.
 Manifest schema v2 also inventories native design blocks and hashes each
-block asset. Boards [adopt a release explicitly](boards.md#update-the-library).
+block asset. Catalogue records use their own versioned schema: v2 supports
+typed reusable artifacts and generic requirement-field descriptors while
+existing part records remain valid. A footprint-backed v2 record without a
+3D model must state why one is not applicable. Boards
+[adopt a release explicitly](boards.md#update-the-library).
 
 ## Repository administration
 

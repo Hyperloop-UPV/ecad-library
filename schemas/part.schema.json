@@ -1,164 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Hyperloop UPV electrical part revision",
-  "type": "object",
-  "additionalProperties": false,
-  "required": ["schema_version", "part_id", "revision", "description", "footprint", "provenance"],
-  "properties": {
-    "$schema": {"type": "string"},
-    "schema_version": {"const": 1},
-    "record_type": {
-      "description": "Omit for a defined part; use template for a CAD starting point with instance fields.",
-      "enum": ["part", "template"]
-    },
-    "part_id": {"type": "string", "maxLength": 64, "pattern": "^HLUPV-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
-    "revision": {"type": "integer", "minimum": 1},
-    "description": {"$ref": "#/$defs/text"},
-    "footprint": {
-      "description": "Use null for a part that is only represented in the schematic.",
-      "type": ["string", "null"],
-      "maxLength": 120,
-      "pattern": "^[A-Za-z0-9][A-Za-z0-9_+.-]*$"
-    },
-    "template_type": {"enum": ["resistor", "capacitor", "component"]},
-    "instance_fields": {
-      "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 64,
-        "pattern": "^[A-Za-z][A-Za-z0-9 _./+-]*$",
-        "not": {
-          "enum": [
-            "Reference", "Footprint", "Part ID", "Part Revision",
-            "Manufacturer", "MPN", "Datasheet", "Description"
-          ]
-        }
-      }
-    },
-    "models": {
-      "description": "3D model filenames stored beside this footprint's .3dshapes folder.",
-      "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "type": "string",
-        "minLength": 5,
-        "maxLength": 128,
-        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+-]*\\.(?:step|stp|wrl)$"
-      }
-    },
-    "datasheet": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"},
-    "purchase_spec": {"$ref": "#/$defs/text"},
-    "manufacturer_parts": {
-      "description": "First entry is the preferred manufacturer part.",
-      "type": "array",
-      "minItems": 1,
-      "uniqueItems": true,
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["manufacturer", "mpn"],
-        "properties": {
-          "manufacturer": {"$ref": "#/$defs/text"},
-          "mpn": {"$ref": "#/$defs/text"}
-        }
-      }
-    },
-    "unrepresented_pads": {
-      "description": "Numbered footprint pads intentionally absent from the symbol, with a reason for each.",
-      "type": "object",
-      "propertyNames": {"minLength": 1},
-      "additionalProperties": {"$ref": "#/$defs/text"}
-    },
-    "provenance": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["symbol"],
-      "properties": {
-        "symbol": {"$ref": "#/$defs/origin"},
-        "footprint": {"$ref": "#/$defs/origin"}
-      }
-    }
-  },
-  "allOf": [
-    {
-      "if": {
-        "properties": {"record_type": {"const": "template"}},
-        "required": ["record_type"]
-      },
-      "then": {
-        "required": ["template_type", "instance_fields"],
-        "not": {"anyOf": [
-          {"required": ["purchase_spec"]},
-          {"required": ["manufacturer_parts"]},
-          {"required": ["datasheet"]}
-        ]},
-        "properties": {
-          "footprint": {"type": "string"},
-          "models": {"type": "array"},
-          "template_type": {"enum": ["resistor", "capacitor", "component"]}
-        }
-      },
-      "else": {
-        "anyOf": [
-          {"required": ["manufacturer_parts"]},
-          {"required": ["purchase_spec"]}
-        ],
-        "not": {"anyOf": [
-          {"required": ["template_type"]},
-          {"required": ["instance_fields"]}
-        ]},
-        "if": {"required": ["manufacturer_parts"]},
-        "then": {"required": ["datasheet"]}
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "record_type": {"const": "template"},
-          "template_type": {"const": "resistor"}
-        },
-        "required": ["record_type", "template_type"]
-      },
-      "then": {
-        "properties": {
-          "instance_fields": {"const": ["Value", "Tolerance", "Voltage", "Power"]}
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "record_type": {"const": "template"},
-          "template_type": {"const": "capacitor"}
-        },
-        "required": ["record_type", "template_type"]
-      },
-      "then": {
-        "properties": {
-          "instance_fields": {"const": ["Value", "Tolerance", "Voltage", "Dielectric"]}
-        }
-      }
-    },
-    {
-      "if": {"properties": {"footprint": {"type": "null"}}},
-      "then": {
-        "not": {
-          "anyOf": [
-            {"required": ["unrepresented_pads"]},
-            {"required": ["models"]}
-          ]
-        },
-        "properties": {"provenance": {"not": {"required": ["footprint"]}}}
-      },
-      "else": {
-        "required": ["models"],
-        "properties": {"provenance": {"required": ["footprint"]}}
-      }
-    }
+  "title": "Hyperloop UPV catalogue revision",
+  "oneOf": [
+    {"$ref": "#/$defs/v1"},
+    {"$ref": "#/$defs/v2"}
   ],
   "$defs": {
     "text": {"type": "string", "pattern": "\\S"},
@@ -170,6 +15,253 @@
         "source": {"$ref": "#/$defs/text"},
         "license": {"$ref": "#/$defs/text"}
       }
+    },
+    "base": {
+      "type": "object",
+      "required": ["schema_version", "part_id", "revision", "description", "footprint"],
+      "properties": {
+        "schema_version": {"type": "integer"},
+        "part_id": {"type": "string", "maxLength": 64, "pattern": "^HLUPV-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
+        "revision": {"type": "integer", "minimum": 1},
+        "description": {"$ref": "#/$defs/text"},
+        "footprint": {
+          "type": ["string", "null"],
+          "maxLength": 120,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_+.-]*$"
+        },
+        "models": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+-]*\\.(?:step|stp|wrl)$"}
+        },
+        "model_omission_reason": {"$ref": "#/$defs/text"},
+        "provenance": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "symbol": {"$ref": "#/$defs/origin"},
+            "footprint": {"$ref": "#/$defs/origin"},
+            "models": {
+              "type": "object",
+              "propertyNames": {"minLength": 1},
+              "additionalProperties": {"$ref": "#/$defs/origin"}
+            }
+          }
+        }
+      }
+    },
+    "v1": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provenance"],
+          "properties": {
+            "part_id": {"type": "string", "maxLength": 64, "pattern": "^HLUPV-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
+            "revision": {"type": "integer", "minimum": 1},
+            "description": {"$ref": "#/$defs/text"},
+            "footprint": {"type": ["string", "null"], "maxLength": 120, "pattern": "^[A-Za-z0-9][A-Za-z0-9_+.-]*$"},
+            "models": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+-]*\\.(?:step|stp|wrl)$"}},
+            "provenance": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["symbol"],
+              "properties": {
+                "symbol": {"$ref": "#/$defs/origin"},
+                "footprint": {"$ref": "#/$defs/origin"}
+              }
+            },
+            "schema_version": {"const": 1},
+            "$schema": {"type": "string"},
+            "record_type": {"enum": ["part", "template"]},
+            "template_type": {"enum": ["resistor", "capacitor", "component"]},
+            "instance_fields": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[A-Za-z][A-Za-z0-9 _./+-]*$",
+                "not": {"enum": ["Reference", "Footprint", "Part ID", "Part Revision", "Manufacturer", "MPN", "Datasheet", "Description"]}
+              }
+            },
+            "datasheet": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"},
+            "purchase_spec": {"$ref": "#/$defs/text"},
+            "manufacturer_parts": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["manufacturer", "mpn"],
+                "properties": {"manufacturer": {"$ref": "#/$defs/text"}, "mpn": {"$ref": "#/$defs/text"}}
+              }
+            },
+            "unrepresented_pads": {
+              "type": "object",
+              "propertyNames": {"minLength": 1},
+              "additionalProperties": {"$ref": "#/$defs/text"}
+            }
+          },
+          "allOf": [
+            {
+              "if": {"properties": {"record_type": {"const": "template"}}, "required": ["record_type"]},
+              "then": {
+                "required": ["template_type", "instance_fields"],
+                "not": {"anyOf": [{"required": ["purchase_spec"]}, {"required": ["manufacturer_parts"]}, {"required": ["datasheet"]}]},
+                "properties": {"footprint": {"type": "string"}, "models": {"type": "array"}}
+              },
+              "else": {
+                "anyOf": [{"required": ["manufacturer_parts"]}, {"required": ["purchase_spec"]}],
+                "not": {"anyOf": [{"required": ["template_type"]}, {"required": ["instance_fields"]}]},
+                "if": {"required": ["manufacturer_parts"]},
+                "then": {"required": ["datasheet"]}
+              }
+            },
+            {
+              "if": {"properties": {"record_type": {"const": "template"}, "template_type": {"const": "resistor"}}, "required": ["record_type", "template_type"]},
+              "then": {"properties": {"instance_fields": {"const": ["Value", "Tolerance", "Voltage", "Power"]}}}
+            },
+            {
+              "if": {"properties": {"record_type": {"const": "template"}, "template_type": {"const": "capacitor"}}, "required": ["record_type", "template_type"]},
+              "then": {"properties": {"instance_fields": {"const": ["Value", "Tolerance", "Voltage", "Dielectric"]}}}
+            },
+            {
+              "if": {"properties": {"footprint": {"type": "null"}}},
+              "then": {
+                "not": {"required": ["models"]},
+                "properties": {"provenance": {"not": {"required": ["footprint"]}}}
+              },
+              "else": {
+                "required": ["models"],
+                "properties": {
+                  "models": {"type": "array", "minItems": 1},
+                  "provenance": {"required": ["footprint"]}
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "v2": {
+      "allOf": [
+        {"$ref": "#/$defs/base"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["schema_version", "record_type"],
+          "properties": {
+            "part_id": {"type": "string", "maxLength": 64, "pattern": "^HLUPV-[A-Z0-9]+(?:-[A-Z0-9]+)*$"},
+            "revision": {"type": "integer", "minimum": 1},
+            "description": {"$ref": "#/$defs/text"},
+            "footprint": {"type": ["string", "null"], "maxLength": 120, "pattern": "^[A-Za-z0-9][A-Za-z0-9_+.-]*$"},
+            "models": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.+-]*\\.(?:step|stp|wrl)$"}},
+            "model_omission_reason": {"$ref": "#/$defs/text"},
+            "provenance": {
+              "type": "object",
+              "properties": {
+                "symbol": {"$ref": "#/$defs/origin"},
+                "footprint": {"$ref": "#/$defs/origin"},
+                "models": {"type": "object", "additionalProperties": {"$ref": "#/$defs/origin"}}
+              }
+            },
+            "schema_version": {"const": 2},
+            "$schema": {"type": "string"},
+            "record_type": {"enum": ["part", "template", "artifact"]},
+            "symbol": {"type": ["string", "null"]},
+            "artifact_type": {"enum": ["mechanical", "electrical", "graphical"]},
+            "template_type": {"enum": ["resistor", "capacitor", "component"]},
+            "instance_fields": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/field"}},
+            "datasheet": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"},
+            "purchase_spec": {"$ref": "#/$defs/text"},
+            "manufacturer_parts": {"type": "array", "minItems": 1, "items": {"type": "object", "required": ["manufacturer", "mpn"], "properties": {"manufacturer": {"$ref": "#/$defs/text"}, "mpn": {"$ref": "#/$defs/text"}, "datasheet": {"type": "string", "format": "uri", "pattern": "^https?://[^\\s]+$"}}}},
+            "unrepresented_pads": {"type": "object", "propertyNames": {"minLength": 1}, "additionalProperties": {"$ref": "#/$defs/text"}}
+          },
+          "allOf": [
+            {
+              "if": {"properties": {"record_type": {"const": "artifact"}}, "required": ["record_type"]},
+              "then": {
+                "required": ["artifact_type"],
+                "properties": {
+                  "footprint": {"type": "string"},
+                  "provenance": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "symbol": {"$ref": "#/$defs/origin"},
+                      "footprint": {"$ref": "#/$defs/origin"},
+                      "models": {"type": "object", "additionalProperties": {"$ref": "#/$defs/origin"}}
+                    }
+                  }
+                },
+                "not": {"anyOf": [{"required": ["template_type"]}, {"required": ["instance_fields"]}, {"required": ["purchase_spec"]}, {"required": ["manufacturer_parts"]}, {"required": ["datasheet"]}]}
+              },
+              "else": {
+                "required": ["provenance"],
+                "not": {"required": ["artifact_type"]}
+              }
+            },
+            {
+              "if": {"properties": {"record_type": {"const": "template"}}, "required": ["record_type"]},
+              "then": {
+                "required": ["template_type", "instance_fields"],
+                "not": {
+                  "anyOf": [
+                    {"required": ["purchase_spec"]},
+                    {"required": ["manufacturer_parts"]},
+                    {"required": ["datasheet"]}
+                  ]
+                }
+              },
+              "else": {
+                "if": {
+                  "properties": {"record_type": {"const": "part"}},
+                  "required": ["record_type"],
+                  "then": {
+                    "anyOf": [
+                      {"required": ["manufacturer_parts"]},
+                      {"required": ["purchase_spec"]}
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "footprint": {"type": "string"},
+                  "models": {"maxItems": 0}
+                },
+                "required": ["footprint"]
+              },
+              "then": {"required": ["model_omission_reason"]}
+            }
+          ]
+        }
+      ]
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "type", "required"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z][A-Za-z0-9 _./+-]*$"},
+        "type": {"enum": ["quantity", "enum", "text", "bool"]},
+        "required": {"type": "boolean"},
+        "dimension": {"enum": ["resistance", "capacitance", "voltage", "current", "power", "percentage", "temperature", "frequency"]},
+        "unit": {"type": "string", "minLength": 1},
+        "comparison": {"enum": ["exact", "min", "max", "interval"]},
+        "allowed_values": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
+      },
+      "allOf": [
+        {"if": {"properties": {"type": {"const": "quantity"}}, "required": ["type"]}, "then": {"required": ["dimension", "unit", "comparison"]}},
+        {"if": {"properties": {"type": {"const": "enum"}}, "required": ["type"]}, "then": {"required": ["allowed_values"]}}
+      ]
     }
   }
 }

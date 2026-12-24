@@ -170,6 +170,13 @@ def collect_library(root):
             part = json.loads(raw)
         except ValueError as error:
             raise ValueError(f"{relative}: {error}") from error
+        if (
+            isinstance(part, dict)
+            and part.get("schema_version") == 1
+            and part.get("footprint") is not None
+            and not part.get("models")
+        ):
+            raise ValueError(f"{relative}: models are required for a footprint-backed v1 record")
         if issue := next(validator.iter_errors(part), None):
             raise ValueError(f"{relative} {issue.json_path}: {issue.message}")
         part_id = part["part_id"]
@@ -178,10 +185,14 @@ def collect_library(root):
         if relative != expected:
             raise ValueError(f"{relative}: move this record to {expected}")
 
+        artifact = part.get("record_type") == "artifact"
         symbol_name = f"{part_id}_R{revision}"
         symbol_path = SYMBOLS / f"{symbol_name}.kicad_sym"
-        symbol_data = read_asset(root, symbol_path)
-        assets = {symbol_path: symbol_data}
+        assets = {}
+        symbol_data = None
+        if not artifact or part.get("symbol") is not None:
+            symbol_data = read_asset(root, symbol_path)
+            assets[symbol_path] = symbol_data
         footprint_name = part["footprint"]
         footprint_path = None
         if footprint_name is not None:
@@ -194,7 +205,21 @@ def collect_library(root):
                 model_path = footprint_path.parent / f"{footprint_name}.3dshapes" / model_name
                 assets[model_path] = read_asset(root, model_path)
         footprint_data = assets[footprint_path] if footprint_path is not None else None
-        inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data)
+        if artifact:
+            footprint = read_kicad(footprint_data, "footprint", footprint_path)
+            if footprint[1:2] != [footprint_name]:
+                raise ValueError(f"{footprint_path}: footprint name must agree with the record and filename")
+            pads = {
+                pad[1]
+                for pad in forms(footprint, "pad")
+                if len(pad) > 1 and isinstance(pad[1], str) and pad[1]
+            }
+            if part["artifact_type"] == "electrical" and (not symbol_data or not pads):
+                raise ValueError(f"{relative}: electrical artifacts require a symbol and numbered footprint pads")
+            if part["artifact_type"] != "electrical" and symbol_data:
+                inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data)
+        else:
+            inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data)
 
         digests[relative] = hashlib.sha256(raw).hexdigest()
         for asset, data in assets.items():
@@ -205,7 +230,7 @@ def collect_library(root):
             "record_type": part.get("record_type", "part"),
             "template_type": part.get("template_type"),
             "record": relative.as_posix(),
-            "symbol": f"{SYMBOL_LIBRARY}:{symbol_name}",
+            "symbol": None if artifact and symbol_data is None else f"{SYMBOL_LIBRARY}:{symbol_name}",
             "footprint": None if footprint_name is None else f"{FOOTPRINT_LIBRARY}:{footprint_name}",
             "assets": [asset.as_posix() for asset in assets],
         })

@@ -154,6 +154,28 @@ class LibraryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires version 2"):
             verify_release_manifest(self.root, "v1.2.3", b'{"schema_version":3}')
 
+    def test_v2_mechanical_artifact_is_attested_without_symbol_or_model(self):
+        symbol = self.root / SYMBOL
+        symbol.unlink()
+        record = json.loads((self.root / RECORD).read_text())
+        record.update(
+            schema_version=2,
+            record_type="artifact",
+            artifact_type="mechanical",
+        )
+        record.pop("purchase_spec", None)
+        record.pop("symbol", None)
+        record["provenance"].pop("symbol")
+        (self.root / RECORD).write_text(json.dumps(record))
+        commit_fixture(self.root)
+
+        manifest = json.loads(release_manifest(self.root, "v1.2.3"))
+        item = manifest["parts"][0]
+        self.assertEqual(item["record_type"], "artifact")
+        self.assertIsNone(item["symbol"])
+        self.assertIn(FOOTPRINT.as_posix(), item["assets"])
+        self.assertNotIn(SYMBOL.as_posix(), manifest["files"])
+
 
     def test_manifest_requires_a_clean_checkout_and_release_version(self):
         commit_fixture(self.root)
