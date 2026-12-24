@@ -92,7 +92,10 @@ def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, fo
         "Footprint": "" if footprint_path is None else f"{FOOTPRINT_LIBRARY}:{part['footprint']}",
     }
     if part.get("record_type") == "template":
-        template_fields = part["instance_fields"]
+        template_fields = [
+            field["name"] if isinstance(field, dict) else field
+            for field in part["instance_fields"]
+        ]
         required.update({name: "" for name in template_fields})
     else:
         template_fields = ()

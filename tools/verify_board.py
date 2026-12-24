@@ -128,10 +128,24 @@ class Catalogue:
             template_fields = record["instance_fields"]
             if fields.get("Manufacturer") or fields.get("MPN"):
                 raise ValueError(f"{location}: template instances cannot claim an approved manufacturer/MPN")
-            for name in template_fields:
+            for descriptor in template_fields:
+                typed = isinstance(descriptor, dict)
+                name = descriptor["name"] if typed else descriptor
                 value = fields.get(name, "").strip()
-                if not value:
+                required = descriptor["required"] if typed else True
+                if required and not value:
                     raise ValueError(f"{location}: template instance needs a non-empty {name} field")
+                if not value:
+                    continue
+                if typed and descriptor["type"] == "enum" and value not in descriptor["allowed_values"]:
+                    raise ValueError(f"{location}: {name} must be one of {descriptor['allowed_values']}")
+                if typed and descriptor["type"] == "bool" and value.casefold() not in {"true", "false"}:
+                    raise ValueError(f"{location}: {name} must be true or false")
+                if typed and descriptor["type"] == "quantity":
+                    if not _positive_quantity(value, descriptor["unit"]):
+                        raise ValueError(f"{location}: {name} must be a positive quantity in {descriptor['unit']}")
+                if typed and descriptor["type"] == "text" and not value.strip():
+                    raise ValueError(f"{location}: {name} must not be blank")
                 if record["template_type"] in {"resistor", "capacitor"} and name == "Tolerance":
                     if not re.fullmatch(r"(?:\d+(?:\.\d+)?|\.\d+)%", value):
                         raise ValueError(f"{location}: Tolerance must be a percentage such as 5%")

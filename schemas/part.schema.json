@@ -186,7 +186,7 @@
             {
               "if": {"properties": {"record_type": {"const": "artifact"}}, "required": ["record_type"]},
               "then": {
-                "required": ["artifact_type"],
+                "required": ["artifact_type", "provenance"],
                 "properties": {
                   "footprint": {"type": "string"},
                   "provenance": {
@@ -254,7 +254,7 @@
         "type": {"enum": ["quantity", "enum", "text", "bool"]},
         "required": {"type": "boolean"},
         "dimension": {"enum": ["resistance", "capacitance", "voltage", "current", "power", "percentage", "temperature", "frequency"]},
-        "unit": {"type": "string", "minLength": 1},
+        "unit": {"enum": ["Ω", "F", "V", "A", "W", "%", "°C", "Hz"]},
         "comparison": {"enum": ["exact", "min", "max", "interval"]},
         "allowed_values": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}}
       },
