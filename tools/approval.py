@@ -6,7 +6,7 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tools.library import RELEASE_VERSION, release_manifest
+from tools.library import RELEASE_VERSION, verify_release_manifest
 
 REPOSITORY = "Hyperloop-UPV/ecad-library"
 REMOTE = f"https://github.com/{REPOSITORY}.git"
@@ -73,8 +73,6 @@ def verify_release(library, commit):
             if (not (library / ".git").exists()
                     or run("git", "rev-parse", "HEAD", cwd=library) != commit):
                 raise ValueError(f"{library}: checkout differs from the board pin {commit}")
-            if data != release_manifest(library, tag):
-                raise ValueError(f"{tag}: catalogue or CAD files differ from the attested manifest")
-            return json.loads(data)
+            return verify_release_manifest(library, tag, data)
     detail = "; ".join(failures) or "no matching release tag; draft commits cannot pass"
     raise ValueError(f"unverified library commit {commit}: {detail}")

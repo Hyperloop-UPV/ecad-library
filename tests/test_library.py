@@ -10,6 +10,7 @@ from pathlib import Path
 from tools.library import (
     BLOCKS, BLOCK_TABLE, FOOTPRINTS, ROOT, SYMBOLS,
     check_blocks, check_frozen_files, collect_library, link_project, release_manifest,
+    verify_release_manifest,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures/library"
@@ -105,6 +106,29 @@ class LibraryTest(unittest.TestCase):
                 FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step",
             )
         })
+        self.assertEqual(verify_release_manifest(self.root, "v1.2.3", data), manifest)
+
+    def test_empty_v1_manifest_remains_valid_and_tampering_is_rejected(self):
+        shutil.rmtree(self.root / "parts/HLUPV-FIXTURE")
+        (self.root / SYMBOL).unlink()
+        (self.root / FOOTPRINT).unlink()
+        (self.root / FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step").unlink()
+        commit_fixture(self.root)
+
+        data = release_manifest(self.root, "v1.2.3")
+        manifest = verify_release_manifest(self.root, "v1.2.3", data)
+        self.assertEqual(manifest["schema_version"], 1)
+        self.assertEqual(manifest["parts"], [])
+        self.assertEqual(manifest["files"], {})
+
+        tampered = data.replace(b'"schema_version": 1', b'"schema_version": 2')
+        with self.assertRaisesRegex(ValueError, "unsupported parts manifest schema version"):
+            verify_release_manifest(self.root, "v1.2.3", tampered)
+
+    def test_manifest_generation_rejects_unsupported_versions(self):
+        commit_fixture(self.root)
+        with self.assertRaisesRegex(ValueError, "unsupported parts manifest schema version"):
+            release_manifest(self.root, "v1.2.3", schema_version=2)
 
     def test_manifest_requires_a_clean_checkout_and_release_version(self):
         commit_fixture(self.root)

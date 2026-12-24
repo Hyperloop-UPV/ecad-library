@@ -26,6 +26,7 @@ LIBRARY_TABLES = {
     BLOCK_TABLE: (BLOCK_LIBRARY, BLOCKS),
 }
 RELEASE_VERSION = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
+MANIFEST_SCHEMA_VERSION = 1
 FROZEN_PATHS = (
     ":(glob)parts/**/*.json",
     ":(glob)symbols/**/*.kicad_sym",
@@ -353,7 +354,9 @@ def link_project(project, library=ROOT):
     return list(changes)
 
 
-def release_manifest(root, release_tag):
+def release_manifest(root, release_tag, *, schema_version=MANIFEST_SCHEMA_VERSION):
+    if type(schema_version) is not int or schema_version != MANIFEST_SCHEMA_VERSION:
+        raise ValueError(f"unsupported parts manifest schema version: {schema_version!r}")
     if not RELEASE_VERSION.fullmatch(release_tag):
         raise ValueError("expected a release tag in vMAJOR.MINOR.PATCH form")
     if subprocess.check_output(["git", "status", "--porcelain"], cwd=root):
@@ -362,12 +365,30 @@ def release_manifest(root, release_tag):
     records, digests = collect_library(root)
     check_blocks(root)
     return json_bytes({
-        "schema_version": 1,
+        "schema_version": schema_version,
         "release_tag": release_tag,
         "source_commit": commit,
         "parts": records,
         "files": {path.as_posix(): digest for path, digest in digests.items()},
     })
+
+
+def verify_release_manifest(root, release_tag, data):
+    """Validate published bytes using the exact supported manifest schema."""
+    try:
+        manifest = json.loads(data)
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{release_tag}: invalid parts manifest JSON") from error
+    if not isinstance(manifest, dict):
+        raise ValueError(f"{release_tag}: expected a parts manifest object")
+    version = manifest.get("schema_version")
+    try:
+        expected = release_manifest(root, release_tag, schema_version=version)
+    except ValueError as error:
+        raise ValueError(f"{release_tag}: invalid attested manifest: {error}") from error
+    if data != expected:
+        raise ValueError(f"{release_tag}: catalogue or CAD files differ from the attested manifest")
+    return manifest
 
 
 def main():
