@@ -176,6 +176,38 @@ class LibraryTest(unittest.TestCase):
         self.assertIn(FOOTPRINT.as_posix(), item["assets"])
         self.assertNotIn(SYMBOL.as_posix(), manifest["files"])
 
+    def test_v2_template_accepts_typed_generic_requirement_fields(self):
+        record_path = self.root / RECORD
+        record = json.loads(record_path.read_text())
+        record.update(
+            schema_version=2,
+            record_type="template",
+            template_type="component",
+            instance_fields=[
+                {
+                    "name": "Current limit",
+                    "type": "quantity",
+                    "dimension": "current",
+                    "unit": "A",
+                    "comparison": "max",
+                    "required": True,
+                }
+            ],
+        )
+        record.pop("purchase_spec")
+        record_path.write_text(json.dumps(record))
+        symbol = self.root / SYMBOL
+        source = symbol.read_text().replace('"Value" "Fixture"', '"Value" ""')
+        source = source.replace(
+            '    (symbol "HLUPV-FIXTURE_R1_0_1"',
+            '    (property "Current limit" "" (at 0 0 0) (effects (font (size 1 1))))\n'
+            '    (symbol "HLUPV-FIXTURE_R1_0_1"',
+        )
+        symbol.write_text(source)
+
+        records, _ = collect_library(self.root)
+        self.assertEqual(records[0]["record_type"], "template")
+        self.assertEqual(records[0]["template_type"], "component")
 
     def test_manifest_requires_a_clean_checkout_and_release_version(self):
         commit_fixture(self.root)
