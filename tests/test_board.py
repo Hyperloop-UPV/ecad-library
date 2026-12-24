@@ -14,7 +14,7 @@ from test_library import (
 )
 from tools import approval
 from tools.library import BLOCK_TABLE, LIBRARY_TABLES, ROOT, link_project, release_manifest
-from tools.verify_board import check_library_sources, verify_board
+from tools.verify_board import Catalogue, check_library_sources, verify_board
 
 TAG = "v1.2.3"
 UUID = "55555555-0000-4000-8000-000000000001"
@@ -91,6 +91,26 @@ class BoardTest(unittest.TestCase):
         self.commit()
         with self.assertRaisesRegex(ValueError, error):
             verify_board(self.board)
+
+    def test_pcb_artifact_resolves_without_schematic_symbol(self):
+        symbol = self.upstream / SYMBOL
+        symbol.unlink()
+        record_path = self.upstream / "parts/HLUPV-FIXTURE/1.json"
+        record = json.loads(record_path.read_text())
+        record.update(schema_version=2, record_type="artifact", artifact_type="mechanical")
+        record.pop("purchase_spec")
+        record["provenance"].pop("symbol")
+        record_path.write_text(json.dumps(record))
+        commit_fixture(self.upstream)
+        manifest = release_manifest(self.upstream, TAG)
+
+        catalogue = Catalogue(self.upstream, json.loads(manifest))
+        entry, symbol, footprint = catalogue.resolve(
+            {"Part ID": "HLUPV-FIXTURE", "Part Revision": "1"}, "Board.kicad_pcb:MH1"
+        )
+        self.assertEqual(entry["record_type"], "artifact")
+        self.assertIsNone(symbol)
+        self.assertIsNotNone(footprint)
 
     def test_fresh_checkout_loads_the_exact_approved_commit(self):
         git(self.board, "submodule", "deinit", "-f", "--all")

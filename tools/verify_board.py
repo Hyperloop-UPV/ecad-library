@@ -104,7 +104,9 @@ class Catalogue:
         entry = self.entries[key]
         if key not in self.cache:
             assets = [self.library / path for path in entry["assets"]]
-            symbol = next(path for path in assets if path.suffix == ".kicad_sym")
+            symbol_files = [path for path in assets if path.suffix == ".kicad_sym"]
+            if len(symbol_files) > 1:
+                raise ValueError(f"{location}: release manifest has multiple symbols")
             footprint_files = [path for path in assets if path.suffix == ".kicad_mod"]
             footprint = None
             if footprint_files:
@@ -112,12 +114,16 @@ class Catalogue:
                     raise ValueError(f"{location}: release manifest has multiple footprints")
                 path = footprint_files[0]
                 footprint = read_kicad(path.read_bytes(), "footprint", path)
-            self.cache[key] = (
-                json.loads((self.library / entry["record"]).read_bytes()),
-                one(read_kicad(symbol.read_bytes(), "kicad_symbol_lib", symbol), "symbol"),
-                footprint,
-            )
+            symbol = None
+            if symbol_files:
+                path = symbol_files[0]
+                symbol = one(read_kicad(path.read_bytes(), "kicad_symbol_lib", path), "symbol")
+            self.cache[key] = (json.loads((self.library / entry["record"]).read_bytes()), symbol, footprint)
         record, symbol, footprint = self.cache[key]
+        if record.get("record_type") == "artifact":
+            if symbol is not None or not footprint:
+                raise ValueError(f"{location}: PCB artifacts require a footprint and no schematic symbol")
+            return entry, None, footprint
         if record.get("record_type") == "template":
             template_fields = record["instance_fields"]
             if fields.get("Manufacturer") or fields.get("MPN"):
@@ -210,6 +216,8 @@ def schematic_parts(project, catalogue, sheets):
             for variant, values in variants(paths[0], fields):
                 location = f"{path.name}:{ref} {variant or 'base'}"
                 entry, approved, _ = catalogue.resolve(values, location)
+                if entry["record_type"] == "artifact":
+                    raise ValueError(f"{location}: catalogue artifacts are PCB-only and cannot be placed in a schematic")
                 if not variant and lib_id != entry["symbol"]:
                     raise ValueError(f"{location}: expected {entry['symbol']}, got {lib_id}")
                 if entry["footprint"] is None and not excluded_from_board(symbol):
@@ -263,6 +271,10 @@ def check_pcb(path, catalogue, placements):
             entry, _, approved = catalogue.resolve(schematic or placed, location)
             if approved is None:
                 raise ValueError(f"{location}: a schematic-only part cannot have a PCB footprint")
+            if schematic is None and entry["record_type"] != "artifact":
+                raise ValueError(f"{location}: a PCB-only footprint needs an approved artifact identity")
+            if schematic and entry["record_type"] == "artifact":
+                raise ValueError(f"{location}: PCB artifacts cannot be placed in a schematic")
             if schematic:
                 for key in (
                     "Part ID", "Part Revision", "Manufacturer", "MPN", "Value", "Footprint",
