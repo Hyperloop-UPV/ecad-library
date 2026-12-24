@@ -16,8 +16,9 @@ and native design blocks.
 The publishing job attests `parts-manifest.json`, tags the validated commit,
 publishes the manifest and checks immutability. The manifest identifies the
 commit, tag, part revisions and SHA-256 digests of the records and CAD files.
-The tagged commit also contains the reviewed design block revisions and their
-notes. Boards [adopt a release explicitly](boards.md#update-the-library).
+Manifest schema v2 also inventories native design blocks and hashes each
+block asset. The verifier retains the v1 serializer for already-published
+releases. Boards [adopt a release explicitly](boards.md#update-the-library).
 
 ## Repository administration
 

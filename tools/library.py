@@ -26,7 +26,8 @@ LIBRARY_TABLES = {
     BLOCK_TABLE: (BLOCK_LIBRARY, BLOCKS),
 }
 RELEASE_VERSION = re.compile(r"v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)")
-MANIFEST_SCHEMA_VERSION = 1
+MANIFEST_SCHEMA_VERSION = 2
+SUPPORTED_MANIFEST_SCHEMA_VERSIONS = {1, MANIFEST_SCHEMA_VERSION}
 FROZEN_PATHS = (
     ":(glob)parts/**/*.json",
     ":(glob)symbols/**/*.kicad_sym",
@@ -355,7 +356,7 @@ def link_project(project, library=ROOT):
 
 
 def release_manifest(root, release_tag, *, schema_version=MANIFEST_SCHEMA_VERSION):
-    if type(schema_version) is not int or schema_version != MANIFEST_SCHEMA_VERSION:
+    if type(schema_version) is not int or schema_version not in SUPPORTED_MANIFEST_SCHEMA_VERSIONS:
         raise ValueError(f"unsupported parts manifest schema version: {schema_version!r}")
     if not RELEASE_VERSION.fullmatch(release_tag):
         raise ValueError("expected a release tag in vMAJOR.MINOR.PATCH form")
@@ -363,12 +364,44 @@ def release_manifest(root, release_tag, *, schema_version=MANIFEST_SCHEMA_VERSIO
         raise ValueError("a release manifest requires a clean Git checkout")
     commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     records, digests = collect_library(root)
-    check_blocks(root)
+    block_count = check_blocks(root)
+    if schema_version == 1:
+        manifest = {
+            "schema_version": 1,
+            "release_tag": release_tag,
+            "source_commit": commit,
+            "parts": records,
+            "files": {path.as_posix(): digest for path, digest in digests.items()},
+        }
+        return json_bytes(manifest)
+
+    blocks = []
+    for folder in sorted((root / BLOCKS).glob("*.kicad_block")):
+        if not folder.is_dir() or folder.is_symlink() or folder.resolve() != folder:
+            raise ValueError(f"{folder.relative_to(root)}: expected a regular design block directory")
+        assets = []
+        for path in sorted(folder.rglob("*")):
+            if path.is_symlink() or path.is_junction():
+                raise ValueError(f"{path.relative_to(root)}: linked design block assets are not allowed")
+            if path.is_dir():
+                continue
+            relative = path.relative_to(root)
+            data = read_asset(root, relative)
+            digests[relative] = hashlib.sha256(data).hexdigest()
+            assets.append(relative.as_posix())
+        blocks.append({
+            "name": folder.stem,
+            "path": folder.relative_to(root).as_posix(),
+            "assets": assets,
+        })
+    if len(blocks) != block_count:
+        raise ValueError(f"{BLOCKS}: design block inventory changed during manifest generation")
     return json_bytes({
-        "schema_version": schema_version,
+        "schema_version": MANIFEST_SCHEMA_VERSION,
         "release_tag": release_tag,
         "source_commit": commit,
         "parts": records,
+        "blocks": blocks,
         "files": {path.as_posix(): digest for path, digest in digests.items()},
     })
 

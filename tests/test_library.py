@@ -89,8 +89,8 @@ class LibraryTest(unittest.TestCase):
 
     def test_manifest_identifies_commit_and_catalogue_files(self):
         commit = commit_fixture(self.root)
-        data = release_manifest(self.root, "v1.2.3")
-        self.assertEqual(release_manifest(self.root, "v1.2.3"), data)
+        data = release_manifest(self.root, "v1.2.3", schema_version=1)
+        self.assertEqual(release_manifest(self.root, "v1.2.3", schema_version=1), data)
         manifest = json.loads(data)
         self.assertEqual(manifest["source_commit"], commit)
         self.assertEqual(manifest["release_tag"], "v1.2.3")
@@ -108,6 +108,30 @@ class LibraryTest(unittest.TestCase):
         })
         self.assertEqual(verify_release_manifest(self.root, "v1.2.3", data), manifest)
 
+    def test_v2_manifest_includes_template_and_block_assets(self):
+        make_passive_template(self.root)
+        folder = self.root / BLOCKS / "Fixture_R1.kicad_block"
+        folder.mkdir()
+        (folder / "Fixture_R1.kicad_sch").write_text("(kicad_sch)")
+        (folder / "Fixture_R1.json").write_text('{"description": "Fixture", "keywords": "", "fields": {}}')
+        (folder / "README.md").write_text("Synthetic fixture assumptions.")
+        commit_fixture(self.root)
+
+        data = release_manifest(self.root, "v1.2.3")
+        manifest = verify_release_manifest(self.root, "v1.2.3", data)
+        self.assertEqual(manifest["schema_version"], 2)
+        self.assertEqual(manifest["parts"][0]["record_type"], "template")
+        self.assertEqual(manifest["blocks"][0]["name"], "Fixture_R1")
+        self.assertEqual(
+            set(manifest["blocks"][0]["assets"]),
+            {
+                (folder / "Fixture_R1.kicad_sch").relative_to(self.root).as_posix(),
+                (folder / "Fixture_R1.json").relative_to(self.root).as_posix(),
+                (folder / "README.md").relative_to(self.root).as_posix(),
+            },
+        )
+        self.assertTrue(set(manifest["blocks"][0]["assets"]) <= manifest["files"].keys())
+
     def test_empty_v1_manifest_remains_valid_and_tampering_is_rejected(self):
         shutil.rmtree(self.root / "parts/HLUPV-FIXTURE")
         (self.root / SYMBOL).unlink()
@@ -115,20 +139,20 @@ class LibraryTest(unittest.TestCase):
         (self.root / FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step").unlink()
         commit_fixture(self.root)
 
-        data = release_manifest(self.root, "v1.2.3")
+        data = release_manifest(self.root, "v1.2.3", schema_version=1)
         manifest = verify_release_manifest(self.root, "v1.2.3", data)
         self.assertEqual(manifest["schema_version"], 1)
         self.assertEqual(manifest["parts"], [])
         self.assertEqual(manifest["files"], {})
 
-        tampered = data.replace(b'"schema_version": 1', b'"schema_version": 2')
+        tampered = data.replace(b'"schema_version": 1', b'"schema_version": 3')
         with self.assertRaisesRegex(ValueError, "unsupported parts manifest schema version"):
             verify_release_manifest(self.root, "v1.2.3", tampered)
 
     def test_manifest_generation_rejects_unsupported_versions(self):
         commit_fixture(self.root)
         with self.assertRaisesRegex(ValueError, "unsupported parts manifest schema version"):
-            release_manifest(self.root, "v1.2.3", schema_version=2)
+            release_manifest(self.root, "v1.2.3", schema_version=3)
 
     def test_manifest_requires_a_clean_checkout_and_release_version(self):
         commit_fixture(self.root)
