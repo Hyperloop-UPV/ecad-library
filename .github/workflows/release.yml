@@ -30,10 +30,15 @@ jobs:
       - name: Require catalogue governance
         env:
           GH_TOKEN: ${{ github.token }}
+          GOVERNANCE_TOKEN: ${{ secrets.ECAD_GOVERNANCE_TOKEN }}
           APPROVED_RELEASES_ENABLED: ${{ vars.APPROVED_RELEASES_ENABLED }}
           PUBLISH: ${{ inputs.publish }}
         run: |
           set -o pipefail
+          if [ -z "$GOVERNANCE_TOKEN" ]; then
+            echo "Set ECAD_GOVERNANCE_TOKEN with read-only access to repository rulesets."
+            exit 1
+          fi
           if [ "$(cat .github/CODEOWNERS)" != '* @Hyperloop-UPV/ecad-reviewers' ]; then
             echo "Expected the ECAD reviewer team to own every file."
             exit 1
@@ -55,6 +60,32 @@ jobs:
               and any(.[]; .type == "deletion")
           ' >/dev/null; then
             echo "Missing main protections. Import .github/rulesets/main.json and activate it."
+            exit 1
+          fi
+          ruleset_ids="$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/rulesets?includes_parents=true" --jq '.[].id')"
+          if [ -z "$ruleset_ids" ]; then
+            echo "Cannot inspect active rulesets for main."
+            exit 1
+          fi
+          export GH_TOKEN="$GOVERNANCE_TOKEN"
+          matched=0
+          for ruleset_id in $ruleset_ids; do
+            ruleset="$(gh api "repos/$GITHUB_REPOSITORY/rulesets/$ruleset_id")"
+            if jq -e '
+              .enforcement == "active" and
+              (.conditions.ref_name.include | index("refs/heads/main") != null)
+            ' <<<"$ruleset" >/dev/null; then
+              matched=1
+              if ! jq -e 'has("bypass_actors") and (.bypass_actors | length == 0)' \
+                <<<"$ruleset" >/dev/null; then
+                echo "An active main ruleset permits bypass or its bypass policy is not visible."
+                exit 1
+              fi
+            fi
+          done
+          if [ "$matched" -ne 1 ]; then
+            echo "Expected an active ruleset covering main."
             exit 1
           fi
           if [ "$PUBLISH" = "true" ] && [ "$APPROVED_RELEASES_ENABLED" != "true" ]; then

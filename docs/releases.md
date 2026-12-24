@@ -38,6 +38,7 @@ Maintain these settings before merging component changes or publishing:
   have received independent review.
 - Set the [Actions repository variable](https://github.com/Hyperloop-UPV/ecad-library/settings/variables/actions)
   `APPROVED_RELEASES_ENABLED` to `true` only after confirming the settings
-  above. The workflow token cannot inspect the bypass list or release
-  immutability settings before publication. Disable the variable while
-  changing these protections.
+  above. Configure the repository secret `ECAD_GOVERNANCE_TOKEN` with a
+  read-only fine-grained token that can inspect repository rulesets; the
+  release workflow fails closed if it cannot verify that no main ruleset has
+  bypass actors. Disable the variable while changing these protections.
