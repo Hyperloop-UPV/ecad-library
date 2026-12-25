@@ -5,6 +5,10 @@ Use one full authoring clone of `Hyperloop-UPV/ecad-library` with local
 and set `HW_ECAD_LIBRARY` to the clone's absolute path. Keep edits here,
 including one-offs. Never author parts in a board submodule.
 
+Board designers and reviewers can follow the shared
+[native workflow guide](https://github.com/Hyperloop-UPV/hardware-tooling/blob/main/docs/native-workflows.md);
+`hw` is optional for ordinary Git/KiCad work.
+
 ## Create a draft
 
 1. Search by specification or MPN with `hw part search`. Reuse an existing

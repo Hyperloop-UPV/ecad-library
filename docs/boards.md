@@ -11,9 +11,15 @@ From the folder containing `Board.kicad_pro`, run the following once with
 
 ```sh
 git submodule add https://github.com/Hyperloop-UPV/ecad-library.git ecad-library
+git -C ecad-library fetch --tags
+git -C ecad-library switch --detach v0.2.0
 uv run --project ecad-library --locked python ecad-library/tools/library.py link-project Board.kicad_pro
-git add -- ecad-library sym-lib-table fp-lib-table design-block-lib-table
+git add -- .gitmodules ecad-library sym-lib-table fp-lib-table design-block-lib-table
 ```
+
+Replace `v0.2.0` with an approved immutable release. Confirm the resulting
+gitlink is the intended release commit before committing. Do not leave a new
+board pinned to the current default branch head.
 
 Commit `.gitmodules`, the submodule pointer and the three tables. `${KIPRJMOD}`
 means the directory containing the KiCad project. The [table templates](../templates/board/)
@@ -53,27 +59,38 @@ together. `hw library sync` restores the current pin without upgrading it.
 
 ## Try a draft
 
-Set `HW_ECAD_LIBRARY` to the separate [authoring clone](../CONTRIBUTING.md).
-Close KiCad. On a working board branch such as `develop`, substitute actual
-IDs or unique prefixes:
+Set `HW_ECAD_LIBRARY` to the separate [authoring clone](../CONTRIBUTING.md)
+when using the optional tooling. Close KiCad and substitute actual IDs or
+unique prefixes:
 
 ```sh
 hw library add 7M3K 2H8X
 hw library status
-hw library sync
+hw check
 ```
 
-`add` creates independent offline snapshots and writes `design/drafts.json`.
-Commit that list alongside the board edits. The release pin stays unchanged.
-KiCad uses the same tables. Preview files appear untracked in the submodule;
-make all changes in the authoring clone and repeat `add` to adopt them.
-`hw library remove <ID>` removes a dependency; it leaves placements intact.
+`add` creates independent snapshots under tracked `design/drafts/` paths. It
+does not write into the submodule and does not change the release pin. Commit
+the record, symbol, footprint and model files with the board edits. Native
+KiCad library tables resolve snapshots in a clean clone; the authoring clone
+is needed only to import or refresh one. `hw library refresh <ID>` explicitly
+adopts changed source bytes. `hw library remove <ID>` refuses to remove a
+snapshot still used by a schematic or PCB.
 
-Before handing off, share the library commits through `hw part share` or
-`hw part submit`. A recipient needs those Git objects in their full library
-clone; fetch missing branches there and run `hw library sync` in the board.
-An offline commit hash alone cannot distribute files. Resolve all drafts
-before review into `main`, including unused entries.
+Without `hw`, use released parts directly from KiCad. For an unreleased WIP
+part, manually copy its record and CAD assets into the same local draft paths,
+rename the footprint identity to `HLUPV_DRAFT_<ID>_R<revision>`, update the
+symbol's footprint property and model paths to the board-local draft aliases,
+and set the placed symbol's library identity to `HLUPV_Drafts:<ID>_R<revision>`.
+Keep source bytes and provenance in the ECAD authoring checkout; commit only
+the board-local transformed snapshot. Verify both the board-local IDs and
+placed PCB geometry. A fresh clone can then work offline.
+
+Non-main WIP checks may accept committed board-local drafts provisionally.
+PRs targeting `main`, merge queues and main pushes reject all unresolved draft
+snapshots, including unused ones. After an ECAD release, update the exact pin
+and promote components individually in KiCad. Remove each local snapshot only
+after no schematic or PCB object uses its draft identity.
 
 ## Enable Verified parts
 

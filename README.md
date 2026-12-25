@@ -29,7 +29,9 @@ placed instances in the schematic and PCB as usual.
 | [blocks/](blocks/) | Native reusable schematics and layouts |
 
 Need a new part? [Create a draft here](CONTRIBUTING.md) and try it with
-`hw library add` on a board branch. An independent reviewer approves the library change.
+`hw library add` on a board branch, or follow the tracked native snapshot steps
+in the [board guide](docs/boards.md#try-a-draft). An independent reviewer
+approves the library change.
 The board must pin a published release containing the part before it can merge.
 
 ## Guides
