@@ -9,7 +9,7 @@ from pathlib import Path
 
 from tools.library import (
     BLOCKS, BLOCK_TABLE, FOOTPRINTS, ROOT, SYMBOLS,
-    check_blocks, check_frozen_files, collect_library, link_project, release_manifest,
+            check_blocks, check_frozen_files, collect_library, link_project, release_manifest,
     verify_release_manifest,
 )
 
@@ -398,6 +398,10 @@ class ProjectLinkTest(unittest.TestCase):
         self.assertEqual({path.name for path in changes}, {"sym-lib-table", "fp-lib-table", BLOCK_TABLE})
         for path in changes:
             self.assertEqual(path.read_bytes(), (self.library / "templates/board" / path.name).read_bytes())
+        self.assertIn("HLUPV_Drafts", (self.board / "sym-lib-table").read_text())
+        self.assertIn(
+            "HLUPV_DraftFootprints", (self.board / "fp-lib-table").read_text()
+        )
 
     def test_populates_empty_tables_and_accepts_kicad_reformatting(self):
         table = self.board / "sym-lib-table"

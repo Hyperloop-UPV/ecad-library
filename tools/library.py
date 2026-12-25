@@ -338,16 +338,38 @@ def check_table(table, *, allow_empty=False):
     if allow_empty and not entries:
         return False
     expected_uri = f"${{KIPRJMOD}}/ecad-library/{directory.as_posix()}"
-    if (len(entries) != 1
-            or table_field(entries[0], "name", table) != nickname
-            or table_field(entries[0], "type", table) != "KiCad"
-            or table_field(entries[0], "uri", table) != expected_uri):
+    draft_entries = {
+        "sym-lib-table": (
+            "HLUPV_Drafts",
+            "${KIPRJMOD}/drafts/symbols/HLUPV_Drafts.kicad_symdir",
+        ),
+        "fp-lib-table": (
+            "HLUPV_DraftFootprints",
+            "${KIPRJMOD}/drafts/footprints/HLUPV_DraftFootprints.pretty",
+        ),
+    }
+    expected = {nickname: expected_uri}
+    if table.name in draft_entries:
+        expected[draft_entries[table.name][0]] = draft_entries[table.name][1]
+    names = [table_field(entry, "name", table) for entry in entries]
+    if (
+        len(entries) < 1
+        or len(entries) > len(expected)
+        or len(names) != len(set(names))
+        or nickname not in names
+        or any(
+            name not in expected
+            or table_field(entry, "type", table) != "KiCad"
+            or table_field(entry, "uri", table) != expected[name]
+            for name, entry in zip(names, entries, strict=True)
+        )
+    ):
         raise ValueError(f"{table}: register only {nickname} at {expected_uri}")
-    entry = entries[0]
-    if (any(not isinstance(item, list) or not item
-            or str(item[0]) not in {"name", "type", "uri", "options", "descr"} for item in entry[1:])
-            or (forms(entry, "options") and table_field(entry, "options", table))):
-        raise ValueError(f"{table}: keep {nickname} enabled with default options")
+    for entry in entries:
+        if (any(not isinstance(item, list) or not item
+                or str(item[0]) not in {"name", "type", "uri", "options", "descr"} for item in entry[1:])
+                or (forms(entry, "options") and table_field(entry, "options", table))):
+            raise ValueError(f"{table}: keep {table_field(entry, 'name', table)} enabled with default options")
     return True
 
 
