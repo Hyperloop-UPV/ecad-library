@@ -132,6 +132,25 @@ class LibraryTest(unittest.TestCase):
         )
         self.assertTrue(set(manifest["blocks"][0]["assets"]) <= manifest["files"].keys())
 
+    def test_real_native_block_fixture_requires_paired_reference_parity(self):
+        source = Path(__file__).parent / "fixtures/block/Sensor_Input_RC_R1.kicad_block"
+        destination = self.root / BLOCKS / source.name
+        shutil.copytree(source, destination)
+        self.assertEqual(check_blocks(self.root), 1)
+
+        pcb = destination / "Sensor_Input_RC_R1.kicad_pcb"
+        pcb.write_text(pcb.read_text().replace('"C1"', '"C2"'))
+        with self.assertRaisesRegex(ValueError, "reference parity failed"):
+            check_blocks(self.root)
+        pcb.write_text(pcb.read_text().replace('"C2"', '"C1"').replace('(pad "2"', '(pad "3"', 1))
+        with self.assertRaisesRegex(ValueError, "pin-pad parity failed"):
+            check_blocks(self.root)
+        pcb.write_text(source.joinpath("Sensor_Input_RC_R1.kicad_pcb").read_text())
+        sch = destination / "Sensor_Input_RC_R1.kicad_sch"
+        sch.write_text(sch.read_text().replace('"Part Revision" "1"', '"Part Revision" "2"', 1))
+        with self.assertRaisesRegex(ValueError, "no matching released catalogue identity"):
+            check_blocks(self.root)
+
     def test_empty_v2_manifest_is_valid_and_old_versions_are_rejected(self):
         shutil.rmtree(self.root / "parts/HLUPV-FIXTURE")
         (self.root / SYMBOL).unlink()

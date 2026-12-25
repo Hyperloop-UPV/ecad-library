@@ -42,28 +42,40 @@ locally modified copy as a different release.
    standalone development project outside that checkout:
 
    ```sh
-   hw --workspace /path/to/ecad-library block init /path/to/block-workbench
+   hw --workspace /path/to/ecad-library block init /path/to/block-workbench \
+     --library-tag v1.2.3
    ```
 
    The workbench keeps the board-style `design/ecad-library` submodule for
    component previews. Set KiCad's `HLUPV_ECAD_AUTHORING` path in
    **Preferences → Configure Paths** to the authoring checkout reported by the
    command; the project table uses this variable and contains no absolute
-   machine path. If the block needs provisional components, create
+   machine path. Workbench setup verifies and pins the explicitly selected
+   immutable ECAD release, rather than cloning the current default branch.
+   For a deliberate unreleased base, pass `--preview-commit <full-SHA>`;
+   this is provisional and the submodule still pins that exact commit.
+   If the block needs provisional components, create
    them there with `hw part new ... --no-submit`, then stage them from the
    workbench with `hw --workspace /path/to/ecad-library library add <IDs>`.
 2. Select the circuit and save it from KiCad's **Design Blocks** panel under
    a descriptive revisioned name such as `Sensor_Input_RC_R1`. In the PCB
    Editor, select the matching footprints and layout and save them to the
    same block. Keep the saved schematic and layout references matched within
-   the block; KiCad remaps them during insertion. Keep board-specific outline,
+   the block; the library check rejects paired fragments with mismatched
+   placed references and checks shared-library Part ID/revision identities
+   against catalogue records. KiCad remaps references during insertion. Keep
+   board-specific outline,
    connectors, or routes to the rest of the board out unless they are part of
    the reusable design.
 3. Put a short `README.md` in the `.kicad_block` directory. Describe its
    purpose, connections, operating limits, and what must be preserved or
    rechecked when transplanting the layout. Link to evidence or source
    design where available. Use KiCad's native description and keywords for
-   search in the editor.
+   search in the editor. Optional inserted native text may record derivation
+   as `HLUPV_BLOCK: Sensor_Input_RC@1`. This means “derived from,” not
+   identical or approved; it is editable and not a live dependency. Avoid
+   duplicating it on paired blocks. For PCB-only blocks, place it on a
+   non-fabrication documentation layer.
 4. Commit development checkpoints to the feature branch. A collaborator can
    check out that ECAD commit and initialize a workbench against their checkout
    to continue. Share provisional part branches as needed so the draft parts

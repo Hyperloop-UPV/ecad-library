@@ -258,6 +258,10 @@ def check_blocks(root):
     root = root.resolve()
     library = root / BLOCKS
     names = set()
+    identities = set()
+    for path in (root / "parts").glob("*/*.json"):
+        record = json.loads(read_asset(root, path.relative_to(root)))
+        identities.add((record.get("part_id"), str(record.get("revision"))))
     if not library.is_dir() or library.resolve() != library:
         raise ValueError(f"{BLOCKS}: expected a regular design block library directory")
     for folder in sorted(library.iterdir()):
@@ -277,14 +281,100 @@ def check_blocks(root):
         if not read_asset(root, relative / "README.md").strip():
             raise ValueError(f"{relative}: describe the design block's interface and layout assumptions")
         fragments = 0
+        pair = {}
         for kind in ("kicad_sch", "kicad_pcb"):
             path = relative / f"{name}.{kind}"
             if (root / path).exists() or (root / path).is_symlink():
-                read_kicad(read_asset(root, path), kind, path)
+                parsed = read_kicad(read_asset(root, path), kind, path)
+                pair[kind] = parsed
                 fragments += 1
         if not fragments:
             raise ValueError(f"{relative}: expected a native schematic or PCB fragment")
+        if {"kicad_sch", "kicad_pcb"} <= pair.keys():
+            _check_block_parity(pair["kicad_sch"], pair["kicad_pcb"], relative, identities)
+        elif "kicad_sch" in pair:
+            _check_block_identities(pair["kicad_sch"], relative, identities)
     return len(names)
+
+
+def _block_properties(node):
+    properties = {}
+    for prop in forms(node, "property"):
+        if len(prop) < 3 or not isinstance(prop[1], str):
+            raise ValueError("malformed property")
+        if prop[1] in properties:
+            raise ValueError(f"duplicate {prop[1]} property")
+        properties[prop[1]] = prop[2]
+    return properties
+
+
+def _check_block_identities(schematic, location, identities):
+    for symbol in forms(schematic, "symbol"):
+        properties = _block_properties(symbol)
+        lib_id = next(
+            (item[1] for item in forms(symbol, "lib_id") if len(item) > 1),
+            "",
+        )
+        if not isinstance(lib_id, str) or not lib_id.startswith(f"{SYMBOL_LIBRARY}:"):
+            continue
+        part_id = properties.get("Part ID")
+        revision = properties.get("Part Revision")
+        reference = properties.get("Reference", "unknown")
+        if not part_id or not revision or (part_id, str(revision)) not in identities:
+            raise ValueError(
+                f"{location}: {reference} has no matching released catalogue identity "
+                f"for {part_id!r} revision {revision!r}"
+            )
+        if lib_id != f"{SYMBOL_LIBRARY}:{part_id}_R{revision}":
+            raise ValueError(f"{location}: {reference} library identity differs from its fields")
+
+
+def _check_block_parity(schematic, pcb, location, identities):
+    """Paired native fragments must contain the same physically represented refs."""
+    _check_block_identities(schematic, location, identities)
+    schematic_refs = {}
+    schematic_pins = {}
+    for symbol in forms(schematic, "symbol"):
+        properties = _block_properties(symbol)
+        reference = properties.get("Reference")
+        if not reference or reference.startswith("#"):
+            continue
+        if properties.get("Footprint"):
+            if reference in schematic_refs:
+                raise ValueError(f"{location}: duplicate schematic reference {reference}")
+            schematic_refs[reference] = properties
+            pins = {str(pin[1]) for pin in forms(symbol, "pin") if len(pin) > 1}
+            if pins:
+                schematic_pins[reference] = pins
+
+    pcb_refs = {}
+    pcb_pins = {}
+    for footprint in forms(pcb, "footprint"):
+        properties = _block_properties(footprint)
+        reference = properties.get("Reference")
+        if not reference or reference.startswith("#"):
+            continue
+        if reference in pcb_refs:
+            raise ValueError(f"{location}: duplicate PCB reference {reference}")
+        pcb_refs[reference] = properties
+        pads = {str(pad[1]) for pad in forms(footprint, "pad") if len(pad) > 1}
+        if pads:
+            pcb_pins[reference] = pads
+
+    if schematic_refs.keys() != pcb_refs.keys():
+        missing = sorted(schematic_refs.keys() - pcb_refs.keys())
+        extra = sorted(pcb_refs.keys() - schematic_refs.keys())
+        raise ValueError(
+            f"{location}: schematic/PCB reference parity failed "
+            f"(missing PCB {missing}; missing schematic {extra})"
+        )
+    for reference in schematic_pins.keys() & pcb_pins.keys():
+        if schematic_pins[reference] != pcb_pins[reference]:
+            raise ValueError(
+                f"{location}: schematic/PCB pin-pad parity failed for {reference} "
+                f"(pins {sorted(schematic_pins[reference])}; "
+                f"pads {sorted(pcb_pins[reference])})"
+            )
 
 
 def check_frozen_files(root, base):
