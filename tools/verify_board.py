@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import sexpdata
+from jsonschema import Draft202012Validator
 
 from tools.approval import board_pin, run, verify_release
 from tools.library import (
@@ -92,10 +93,118 @@ def pad_signature(footprint):
 
 
 class Catalogue:
-    def __init__(self, library, manifest):
+    def __init__(self, library, manifest, *, board=None, allow_drafts=False):
         self.library = library
         self.entries = {(r["part_id"], str(r["revision"])): r for r in manifest["parts"]}
         self.cache = {}
+        self.provisional = set()
+        if board is not None:
+            self._add_board_drafts(board, allow_drafts)
+
+    def _add_board_drafts(self, board, allow_drafts):
+        folder = board / "design/drafts/parts"
+        paths = sorted(folder.glob("*/*.json")) if folder.is_dir() else []
+        if paths and not allow_drafts:
+            raise ValueError(
+                "board contains provisional drafts; resolve them before merging to main"
+            )
+        schema_path = Path(__file__).resolve().parents[1] / "schemas/part.schema.json"
+        schema = json.loads(schema_path.read_bytes())
+        validator = Draft202012Validator(
+            schema, format_checker=Draft202012Validator.FORMAT_CHECKER
+        )
+        for path in paths:
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"{path}: draft records must be regular files")
+            try:
+                record = json.loads(path.read_bytes())
+            except (ValueError, UnicodeDecodeError) as error:
+                raise ValueError(f"{path}: invalid draft JSON: {error}") from error
+            if issue := next(validator.iter_errors(record), None):
+                raise ValueError(f"{path} {issue.json_path}: {issue.message}")
+            part_id, revision = record["part_id"], str(record["revision"])
+            key = (part_id, revision)
+            if key in self.entries:
+                raise ValueError(f"{path}: draft duplicates released identity {key}")
+            expected = folder / part_id / f"{revision}.json"
+            if path != expected:
+                raise ValueError(f"{path}: draft identity does not match its path")
+
+            symbol_name = f"{part_id}_R{revision}"
+            symbol_path = (
+                board / "design/drafts/symbols/HLUPV_Drafts.kicad_symdir"
+                / f"{symbol_name}.kicad_sym"
+            )
+            symbol_exists = symbol_path.is_file()
+            if symbol_path.is_symlink():
+                raise ValueError(f"{symbol_path}: draft symbols must be regular files")
+            if record.get("record_type") != "artifact" or record.get("symbol") is not None:
+                if not symbol_exists:
+                    raise ValueError(f"{symbol_path}: missing draft symbol")
+
+            draft_assets = [path.relative_to(board)]
+            if symbol_exists:
+                draft_assets.append(symbol_path.relative_to(board))
+            footprint_name = record["footprint"]
+            footprint_identity = None
+            if footprint_name is not None:
+                footprint_identity = f"HLUPV_DraftFootprints:{footprint_name}"
+                footprint_path = (
+                    board / "design/drafts/footprints/HLUPV_DraftFootprints.pretty"
+                    / f"{footprint_name}.kicad_mod"
+                )
+                if footprint_path.is_symlink() or not footprint_path.is_file():
+                    raise ValueError(f"{footprint_path}: missing or linked draft footprint")
+                draft_assets.append(footprint_path.relative_to(board))
+                for model_name in record.get("models", []):
+                    model_path = (
+                        board / "design/drafts/footprints/"
+                        "HLUPV_DraftFootprints.3dshapes" / footprint_name / model_name
+                    )
+                    if model_path.is_symlink() or not model_path.is_file():
+                        raise ValueError(f"{model_path}: missing or linked draft model")
+                    draft_assets.append(model_path.relative_to(board))
+
+            symbol_identity = (
+                f"HLUPV_Drafts:{symbol_name}" if symbol_exists else None
+            )
+            if symbol_exists:
+                cached_lib = read_kicad(
+                    symbol_path.read_bytes(), "kicad_symbol_lib", symbol_path
+                )
+                symbol = one(cached_lib, "symbol")
+                if symbol[1] != symbol_name:
+                    raise ValueError(f"{symbol_path}: draft symbol name differs from its identity")
+                if properties(symbol).get("Footprint", "") != (footprint_identity or ""):
+                    raise ValueError(f"{symbol_path}: draft symbol footprint does not match its table")
+            if footprint_name is not None:
+                footprint = read_kicad(footprint_path.read_bytes(), "footprint", footprint_path)
+                if footprint[1] != footprint_name:
+                    raise ValueError(f"{footprint_path}: draft footprint name differs from its identity")
+                actual_models = {
+                    item[1]
+                    for item in forms(footprint, "model")
+                    if len(item) > 1 and isinstance(item[1], str)
+                }
+                expected_models = {
+                    "${KIPRJMOD}/drafts/footprints/HLUPV_DraftFootprints.3dshapes/"
+                    f"{footprint_name}/{model_name}"
+                    for model_name in record.get("models", [])
+                }
+                if actual_models != expected_models:
+                    raise ValueError(f"{footprint_path}: draft model paths differ from its record")
+            self.entries[key] = {
+                "part_id": part_id,
+                "revision": record["revision"],
+                "record_type": record.get("record_type", "part"),
+                "template_type": record.get("template_type"),
+                "record": path.relative_to(board).as_posix(),
+                "symbol": symbol_identity,
+                "footprint": footprint_identity,
+                "assets": [asset.as_posix() for asset in draft_assets],
+                "_root": board,
+            }
+            self.provisional.add(key)
 
     def resolve(self, fields, location):
         key = fields.get("Part ID"), fields.get("Part Revision")
@@ -103,7 +212,8 @@ class Catalogue:
             raise ValueError(f"{location}: unverified Part ID / Part Revision {key!r}")
         entry = self.entries[key]
         if key not in self.cache:
-            assets = [self.library / path for path in entry["assets"]]
+            source_root = entry.get("_root", self.library)
+            assets = [source_root / path for path in entry["assets"]]
             symbol_files = [path for path in assets if path.suffix == ".kicad_sym"]
             if len(symbol_files) > 1:
                 raise ValueError(f"{location}: release manifest has multiple symbols")
@@ -118,7 +228,11 @@ class Catalogue:
             if symbol_files:
                 path = symbol_files[0]
                 symbol = one(read_kicad(path.read_bytes(), "kicad_symbol_lib", path), "symbol")
-            self.cache[key] = (json.loads((self.library / entry["record"]).read_bytes()), symbol, footprint)
+            self.cache[key] = (
+                json.loads((source_root / entry["record"]).read_bytes()),
+                symbol,
+                footprint,
+            )
         record, symbol, footprint = self.cache[key]
         if record.get("record_type") == "artifact":
             if symbol is not None or not footprint:
@@ -175,13 +289,42 @@ def check_library_sources(board, project, paths):
     for path in sorted(paths):
         relative = path.relative_to(board)
         suffix = path.suffix.lower()
+        parts = relative.parts
+        draft_local = bool(
+            len(parts) >= 3
+            and parts[:2] == ("design", "drafts")
+            and (
+                (parts[2] == "parts" and len(parts) == 5 and suffix == ".json")
+                or (
+                    parts[2] == "symbols"
+                    and parts[3:4] == ("HLUPV_Drafts.kicad_symdir",)
+                    and suffix == ".kicad_sym"
+                    and len(parts) == 5
+                )
+                or (
+                    parts[2] == "footprints"
+                    and parts[3:4] == ("HLUPV_DraftFootprints.pretty",)
+                    and suffix == ".kicad_mod"
+                    and len(parts) == 5
+                )
+                or (
+                    parts[2] == "footprints"
+                    and parts[3:4] == ("HLUPV_DraftFootprints.3dshapes",)
+                    and len(parts) == 6
+                    and suffix in {".step", ".stp", ".wrl"}
+                )
+                or (parts[-1] == ".gitkeep" and len(parts) <= 6)
+            )
+        )
+        if parts[:2] == ("design", "drafts") and not draft_local:
+            raise ValueError(f"{relative}: unexpected board-local draft file")
         if path.name.lower() in LIBRARY_TABLES and path not in tables:
             raise ValueError(f"{relative}: unexpected KiCad library table")
         if any(part.lower().endswith((".kicad_blocks", ".kicad_block")) for part in relative.parts):
             raise ValueError(f"{relative}: design block libraries belong in ecad-library")
         if (suffix in {".kicad_sym", ".kicad_mod", ".kicad_dbl", ".kicad_httplib"}
                 or any(part.lower().endswith((".pretty", ".kicad_symdir")) for part in relative.parts)
-                or re.search(r"(^|/)parts/HLUPV-[^/]+/[0-9]+\.json$", relative.as_posix(), re.I)):
+                or re.search(r"(^|/)parts/HLUPV-[^/]+/[0-9]+\.json$", relative.as_posix(), re.I)) and not draft_local:
             raise ValueError(f"{relative}: component definitions belong in ecad-library")
         # SPICE models can also use .lib. Identify legacy KiCad files by their headers.
         if suffix in {".lib", ".mod"} and path.is_file():
@@ -302,7 +445,7 @@ def check_pcb(path, catalogue, placements):
     return seen
 
 
-def verify_board(board):
+def verify_board(board, *, allow_drafts=False):
     if run("git", "rev-parse", "--show-toplevel", cwd=board) != str(board):
         raise ValueError("pass the root of the board repository")
     if run("git", "status", "--porcelain", cwd=board):
@@ -319,17 +462,26 @@ def verify_board(board):
     check_library_sources(board, project, paths)
     library = project.parent / "ecad-library"
     manifest = verify_release(library, board_pin(board, project))
-    catalogue = Catalogue(library, manifest)
+    catalogue = Catalogue(
+        library, manifest, board=board, allow_drafts=allow_drafts
+    )
     placements = schematic_parts(project, catalogue, {p for p in paths if p.suffix == ".kicad_sch"})
     footprints = check_pcb(project.with_suffix(".kicad_pcb"), catalogue, placements)
+    suffix = f", {len(catalogue.provisional)} provisional drafts" if catalogue.provisional else ""
     print(f"Verified against {manifest['release_tag']}: {len(placements)} "
-          f"schematic references, {len(footprints)} PCB footprints.")
+          f"schematic references, {len(footprints)} PCB footprints{suffix}.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("board", type=Path)
+    parser.add_argument(
+        "--allow-drafts",
+        action="store_true",
+        help="allow tracked board-local draft identities for non-main WIP review",
+    )
     try:
-        verify_board(parser.parse_args().board.resolve())
+        args = parser.parse_args()
+        verify_board(args.board.resolve(), allow_drafts=args.allow_drafts)
     except (ValueError, KeyError, TypeError, IndexError, OSError, subprocess.SubprocessError) as error:
         sys.exit(f"Verified parts failed: {error}")
