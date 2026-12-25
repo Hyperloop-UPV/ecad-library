@@ -87,8 +87,8 @@ Treat the separately mounted holder as its own part with a footprint.
 parts. For critical mechanical interfaces or custom models, verify the STEP
 geometry and placement against the drawing and control the model revision
 and license in the shared library. Avoid workstation-specific paths. The
-current snapshot and attestation cover the record, symbol and footprint;
-model files need separate review and explicit version control.
+record, symbol, footprint and declared model files are covered by the snapshot,
+release manifest and attestation.
 
 ## Validate and review
 
@@ -96,6 +96,23 @@ Use `hw part check <ID>` to validate a single draft independently of other
 work. [Try it on a board](docs/boards.md#try-a-draft). Run `hw part submit
 <ID>` to publish its history and open or update its PR. Several IDs produce
 separate PRs. Use `hw part share <ID>` to push without opening a PR.
+
+`hw part status` reports only the selected local clone: current branch,
+uncommitted changes, local part records and local snapshot branches. Query
+GitHub separately with `hw part remote-status [ID ...]`; this requires network
+access and authenticated `gh`. If a push succeeded but PR creation or lookup
+failed, retry safely with `hw part retry <ID>`. It reuses the same
+part-scoped snapshot branch and finds or opens that part's PR.
+
+Use `hw part search` for a contextual summary including record type, footprint,
+purchase specification, exact manufacturer choices, datasheet and whether the
+identity is published or still a local draft. Scope review and submission to
+one ID when possible; multiple IDs always produce independent PRs.
+
+`hw part retire <ID>` is a read-only advisory. It reports publication and
+snapshot branch state but does not delete assets, branches or PRs. Published
+identities and all released assets are immutable. Before withdrawing an
+unpublished draft, check open reviews and downstream boards manually.
 
 For manual Git work, keep each PR scoped to one part. Install KiCad 10 and
 [uv](https://docs.astral.sh/uv/). Run from a checkout of the individual PR:
@@ -117,3 +134,9 @@ Keep published records and assets unchanged. Add the next revision number
 under the same ID and a matching `_R<revision>` symbol. Give changed geometry
 a new footprint name so earlier revisions continue to resolve. If the part
 is no longer interchangeable, assign a new ID.
+
+Reuse an existing footprint name only when pad geometry is equivalent. Reuse
+an existing model only when its bytes are identical; changing model bytes
+requires a new filename and explicit provenance. Snapshot validation checks
+the selected part against `main`, rejects unrelated branch changes and keeps
+published asset paths frozen. Never amend a published record or asset in place.
