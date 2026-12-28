@@ -3,11 +3,13 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from xml.etree import ElementTree
 
 import sexpdata
 from jsonschema import Draft202012Validator
@@ -70,7 +72,28 @@ def read_kicad(data, root_name, path):
     return node
 
 
-def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data):
+def inspect_models(part, footprint, footprint_path, draft):
+    name = part["footprint"]
+    prefix = (f"drafts/footprints/HLUPV_DraftFootprints.3dshapes/{name}"
+              if draft else f"ecad-library/{FOOTPRINTS.as_posix()}/{name}.3dshapes")
+    expected = sorted(f"${{KIPRJMOD}}/{prefix}/{file}" for file in part.get("models", []))
+    models = forms(footprint, "model")
+    if (any(len(m) < 2 or not isinstance(m[1], str) for m in models)
+            or sorted(m[1] for m in models) != expected):
+        raise ValueError(f"{footprint_path}: footprint 3D model references must agree with the record's models")
+
+
+def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data, *, draft=False):
+    if part.get("record_type") == "artifact" and part["artifact_type"] != "electrical":
+        if symbol_data is not None:
+            raise ValueError(f"{symbol_path}: mechanical and graphical artifacts are PCB-only")
+        footprint = read_kicad(footprint_data, "footprint", footprint_path)
+        if footprint[1:2] != [part["footprint"]]:
+            raise ValueError(f"{footprint_path}: footprint name must agree with the record and filename")
+        inspect_models(part, footprint, footprint_path, draft)
+        return
+    if not symbol_data:
+        raise ValueError(f"{symbol_path}: electrical artifacts require a symbol")
     library = read_kicad(symbol_data, "kicad_symbol_lib", symbol_path)
     symbols = forms(library, "symbol")
     if len(symbols) != 1 or symbols[0][1:2] != [symbol_name]:
@@ -86,16 +109,20 @@ def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, fo
     if len(properties) != len(fields):
         raise ValueError(f"{symbol_path}: duplicate symbol property")
 
+    nickname = "HLUPV_DraftFootprints" if draft else FOOTPRINT_LIBRARY
     required = {
         "Part ID": part["part_id"],
         "Part Revision": str(part["revision"]),
-        "Footprint": "" if footprint_path is None else f"{FOOTPRINT_LIBRARY}:{part['footprint']}",
+        "Footprint": "" if footprint_path is None else f"{nickname}:{part['footprint']}",
     }
     if part.get("record_type") == "template":
         template_fields = [
             field["name"] if isinstance(field, dict) else field
             for field in part["instance_fields"]
         ]
+        if (len({name.casefold() for name in template_fields}) != len(template_fields)
+                or set(template_fields) & (required.keys() | {"Reference", "MPN", "Manufacturer", "Datasheet", "Description"})):
+            raise ValueError(f"{symbol_path}: duplicate or reserved instance field")
         required.update({name: "" for name in template_fields})
     else:
         template_fields = ()
@@ -140,26 +167,18 @@ def inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, fo
     if extra != documented:
         actual = ", ".join(sorted(extra)) or "none"
         raise ValueError(f"{footprint_path}: unrepresented_pads must describe exactly these pads: {actual}")
-    model_forms = forms(footprint, "model")
-    declared_models = part.get("models", [])
-    expected_models = {
-        f"${{KIPRJMOD}}/ecad-library/{(footprint_path.parent / (part['footprint'] + '.3dshapes') / name).as_posix()}"
-        for name in declared_models
-    }
-    found_models = {
-        model[1]
-        for model in model_forms
-        if len(model) > 1 and isinstance(model[1], str)
-        and model[1].startswith("${KIPRJMOD}/ecad-library/footprints/")
-    }
-    if found_models != expected_models:
-        raise ValueError(
-            f"{footprint_path}: footprint 3D model references must agree with the record's models"
-        )
+    inspect_models(part, footprint, footprint_path, draft)
 
 
-def collect_library(root):
+def collect_library(root, *, released=None):
+    """Validate shared and board-owned CAD with the same schema and inspection.
+
+    Only draft records may explicitly borrow a footprint from the verified pin.
+    """
     root = root.resolve()
+    draft = released is not None
+    symbols = Path("symbols/HLUPV_Drafts.kicad_symdir") if draft else SYMBOLS
+    footprints = Path("footprints/HLUPV_DraftFootprints.pretty") if draft else FOOTPRINTS
     schema = json.loads((ROOT / "schemas/part.schema.json").read_text(encoding="utf-8"))
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
     records = []
@@ -173,6 +192,11 @@ def collect_library(root):
             part = json.loads(raw)
         except ValueError as error:
             raise ValueError(f"{relative}: {error}") from error
+        shared = draft and isinstance(part, dict) and part.get("footprint_library") == FOOTPRINT_LIBRARY
+        if shared:
+            del part["footprint_library"]
+            if not part.get("footprint"):
+                raise ValueError(f"{relative}: missing shared footprint")
         if (
             isinstance(part, dict)
             and part.get("schema_version") == 1
@@ -190,39 +214,37 @@ def collect_library(root):
 
         artifact = part.get("record_type") == "artifact"
         symbol_name = f"{part_id}_R{revision}"
-        symbol_path = SYMBOLS / f"{symbol_name}.kicad_sym"
+        symbol_path = symbols / f"{symbol_name}.kicad_sym"
         assets = {}
         symbol_data = None
-        if not artifact or part.get("symbol") is not None:
+        if not artifact or part.get("symbol") is not None or part["artifact_type"] == "electrical":
+            if artifact and part.get("symbol") not in (symbol_name, f"{SYMBOL_LIBRARY}:{symbol_name}"):
+                raise ValueError(f"{relative}: electrical artifacts require a symbol named {symbol_name}")
             symbol_data = read_asset(root, symbol_path)
             assets[symbol_path] = symbol_data
         footprint_name = part["footprint"]
         footprint_path = None
-        if footprint_name is not None:
+        footprint_data = None
+        if shared:
+            library, approved = released
             footprint_path = FOOTPRINTS / f"{footprint_name}.kicad_mod"
+            if footprint_path.as_posix() not in approved:
+                raise ValueError(f"{relative}: footprint absent from verified release")
+            footprint_data = read_asset(library, footprint_path)
+        elif footprint_name is not None:
+            footprint_path = footprints / f"{footprint_name}.kicad_mod"
             previous = footprint_names.setdefault(footprint_name.casefold(), footprint_path)
             if previous != footprint_path:
                 raise ValueError(f"{footprint_path}: name collides with {previous} on case-insensitive filesystems")
-            assets[footprint_path] = read_asset(root, footprint_path)
+            assets[footprint_path] = footprint_data = read_asset(root, footprint_path)
             for model_name in part.get("models", []):
-                model_path = footprint_path.parent / f"{footprint_name}.3dshapes" / model_name
+                model_path = (Path("footprints/HLUPV_DraftFootprints.3dshapes") / footprint_name / model_name
+                              if draft else footprints / f"{footprint_name}.3dshapes" / model_name)
                 assets[model_path] = read_asset(root, model_path)
-        footprint_data = assets[footprint_path] if footprint_path is not None else None
-        if artifact:
-            footprint = read_kicad(footprint_data, "footprint", footprint_path)
-            if footprint[1:2] != [footprint_name]:
-                raise ValueError(f"{footprint_path}: footprint name must agree with the record and filename")
-            pads = {
-                pad[1]
-                for pad in forms(footprint, "pad")
-                if len(pad) > 1 and isinstance(pad[1], str) and pad[1]
-            }
-            if part["artifact_type"] == "electrical" and (not symbol_data or not pads):
-                raise ValueError(f"{relative}: electrical artifacts require a symbol and numbered footprint pads")
-            if part["artifact_type"] != "electrical" and symbol_data:
-                inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data)
-        else:
-            inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data)
+        inspect_part(part, symbol_name, symbol_path, symbol_data, footprint_path, footprint_data,
+                     draft=draft and not shared)
+        sym_lib = "HLUPV_Drafts" if draft else SYMBOL_LIBRARY
+        fp_lib = "HLUPV_DraftFootprints" if draft and not shared else FOOTPRINT_LIBRARY
 
         digests[relative] = hashlib.sha256(raw).hexdigest()
         for asset, data in assets.items():
@@ -233,8 +255,8 @@ def collect_library(root):
             "record_type": part.get("record_type", "part"),
             "template_type": part.get("template_type"),
             "record": relative.as_posix(),
-            "symbol": None if artifact and symbol_data is None else f"{SYMBOL_LIBRARY}:{symbol_name}",
-            "footprint": None if footprint_name is None else f"{FOOTPRINT_LIBRARY}:{footprint_name}",
+            "symbol": None if symbol_data is None else f"{sym_lib}:{symbol_name}",
+            "footprint": None if footprint_name is None else f"{fp_lib}:{footprint_name}",
             "assets": [asset.as_posix() for asset in assets],
         })
 
@@ -250,10 +272,22 @@ def collect_library(root):
             relative = path.relative_to(root)
             if relative not in digests:
                 raise ValueError(f"{relative}: no catalogue revision references this file")
+    if len({p.as_posix().casefold() for p in digests}) != len(digests):
+        raise ValueError("catalogue paths collide on case-insensitive filesystems")
+    if not draft and (root / "advisories.json").exists():
+        path = Path("advisories.json")
+        raw = read_asset(root, path)
+        advisories = json.loads(raw)
+        labels = {f"{r['part_id']}@{r['revision']}" for r in records}
+        if not isinstance(advisories, dict) or set(advisories) - labels or any(
+            not isinstance(note, str) or not note.strip() for note in advisories.values()
+        ):
+            raise ValueError("advisories.json: expected catalogue ID@revision keys and nonempty notes")
+        digests[path] = hashlib.sha256(raw).hexdigest()
     return records, digests
 
 
-def check_blocks(root):
+def check_blocks(root, *, native=False):
     """Check native block folders without adding a separate catalogue."""
     root = root.resolve()
     library = root / BLOCKS
@@ -292,6 +326,8 @@ def check_blocks(root):
             raise ValueError(f"{relative}: expected a native schematic or PCB fragment")
         if {"kicad_sch", "kicad_pcb"} <= pair.keys():
             _check_block_parity(pair["kicad_sch"], pair["kicad_pcb"], relative, identities)
+            if native:
+                _check_connectivity(folder / f"{name}.kicad_sch", pair["kicad_pcb"])
         elif "kicad_sch" in pair:
             _check_block_identities(pair["kicad_sch"], relative, identities)
     return len(names)
@@ -315,7 +351,9 @@ def _check_block_identities(schematic, location, identities):
             (item[1] for item in forms(symbol, "lib_id") if len(item) > 1),
             "",
         )
-        if not isinstance(lib_id, str) or not lib_id.startswith(f"{SYMBOL_LIBRARY}:"):
+        if (isinstance(lib_id, str) and lib_id.startswith("power:")
+                and re.fullmatch(r"#(?:PWR|FLG)\d+", properties.get("Reference", ""))
+                and not properties.get("Footprint")):
             continue
         part_id = properties.get("Part ID")
         revision = properties.get("Part Revision")
@@ -334,18 +372,20 @@ def _check_block_parity(schematic, pcb, location, identities):
     _check_block_identities(schematic, location, identities)
     schematic_refs = {}
     schematic_pins = {}
+    units = set()
     for symbol in forms(schematic, "symbol"):
         properties = _block_properties(symbol)
         reference = properties.get("Reference")
         if not reference or reference.startswith("#"):
             continue
         if properties.get("Footprint"):
-            if reference in schematic_refs:
-                raise ValueError(f"{location}: duplicate schematic reference {reference}")
+            unit = next((item[1] for item in forms(symbol, "unit")), 1)
+            if (reference, unit) in units or schematic_refs.setdefault(reference, properties) != properties:
+                raise ValueError(f"{location}: inconsistent or duplicate schematic unit {reference}")
+            units.add((reference, unit))
             schematic_refs[reference] = properties
             pins = {str(pin[1]) for pin in forms(symbol, "pin") if len(pin) > 1}
-            if pins:
-                schematic_pins[reference] = pins
+            schematic_pins.setdefault(reference, set()).update(pins)
 
     pcb_refs = {}
     pcb_pins = {}
@@ -357,9 +397,10 @@ def _check_block_parity(schematic, pcb, location, identities):
         if reference in pcb_refs:
             raise ValueError(f"{location}: duplicate PCB reference {reference}")
         pcb_refs[reference] = properties
-        pads = {str(pad[1]) for pad in forms(footprint, "pad") if len(pad) > 1}
-        if pads:
-            pcb_pins[reference] = pads
+        pads = {str(pad[1]) for pad in forms(footprint, "pad") if len(pad) > 1 and pad[1]}
+        pcb_pins[reference] = pads
+        if reference in schematic_refs and footprint[1] != schematic_refs[reference]["Footprint"]:
+            raise ValueError(f"{location}: footprint mismatch for {reference}")
 
     if schematic_refs.keys() != pcb_refs.keys():
         missing = sorted(schematic_refs.keys() - pcb_refs.keys())
@@ -369,12 +410,51 @@ def _check_block_parity(schematic, pcb, location, identities):
             f"(missing PCB {missing}; missing schematic {extra})"
         )
     for reference in schematic_pins.keys() & pcb_pins.keys():
-        if schematic_pins[reference] != pcb_pins[reference]:
+        if not schematic_pins[reference] or schematic_pins[reference] != pcb_pins[reference]:
             raise ValueError(
                 f"{location}: schematic/PCB pin-pad parity failed for {reference} "
                 f"(pins {sorted(schematic_pins[reference])}; "
                 f"pads {sorted(pcb_pins[reference])})"
             )
+
+
+def _check_connectivity(schematic, pcb):
+    """Compare electrical node partitions; net names can change on insertion."""
+    with TemporaryDirectory() as temp:
+        folder = Path(temp)
+        source = folder / schematic.name
+        source.write_bytes(schematic.read_bytes())
+        output = folder / "nets.xml"
+        subprocess.run(
+            [os.environ.get("KICAD_CLI", "kicad-cli"), "sch", "export", "netlist",
+             "--format", "kicadxml", "-o", output.name, source.name],
+            cwd=folder, check=True, timeout=90,
+        )
+        xml = ElementTree.parse(output)
+    layout = {}
+    pins = {}
+    for footprint in forms(pcb, "footprint"):
+        ref = _block_properties(footprint)["Reference"]
+        for pad in forms(footprint, "pad"):
+            if not pad[1]:
+                continue
+            pin = (ref, str(pad[1]))
+            net = next((item[-1] for item in forms(pad, "net")), "")
+            if pins.setdefault(pin, net) != net:
+                raise ValueError(f"{schematic}: split pad connectivity at {pin}")
+            if net:
+                layout.setdefault(net, set()).add(pin)
+    expected = set()
+    seen = set()
+    for net in xml.findall("./nets/net"):
+        nodes = {(n.attrib["ref"], n.attrib["pin"]) for n in net.findall("node")}
+        physical = nodes & pins.keys()
+        seen.update(physical)
+        if len(physical) > 1:
+            expected.add(frozenset(physical))
+    actual = {frozenset(group) for group in layout.values() if len(group) > 1}
+    if seen != pins.keys() or expected != actual:
+        raise ValueError(f"{schematic}: schematic/PCB connectivity differs; check nets and cached pins")
 
 
 def check_frozen_files(root, base):
@@ -575,11 +655,12 @@ def main():
 
         if args.command == "check":
             records, _ = collect_library(ROOT)
-            blocks = check_blocks(ROOT)
+            blocks = check_blocks(ROOT, native=True)
             if args.base:
                 check_frozen_files(ROOT, args.base)
             print(f"Validated {len(records)} part revision(s) and {blocks} design block revision(s).")
         else:
+            check_blocks(ROOT, native=True)
             data = release_manifest(ROOT, args.release_tag)
             output = ROOT / "dist/parts-manifest.json"
             output.parent.mkdir(exist_ok=True)

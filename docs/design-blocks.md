@@ -47,10 +47,11 @@ locally modified copy as a different release.
    ```
 
    The workbench keeps the board-style `design/ecad-library` submodule for
-   component previews. Set KiCad's `HLUPV_ECAD_AUTHORING` path in
-   **Preferences → Configure Paths** to the authoring checkout reported by the
-   command; the project table uses this variable and contains no absolute
-   machine path. Workbench setup verifies and pins the explicitly selected
+   component previews. Its editable block library is under
+   `design/blocks/HLUPV_Blocks.kicad_blocks`. Commit it in the workbench
+   for offline handoff. Copy the completed new revision directory into
+   `blocks/HLUPV_Blocks.kicad_blocks` of the authoring clone for review.
+   Workbench setup verifies and pins the explicitly selected
    immutable ECAD release, rather than cloning the current default branch.
    For a deliberate unreleased base, pass `--preview-commit <full-SHA>`;
    this is provisional and the submodule still pins that exact commit.
@@ -78,9 +79,13 @@ locally modified copy as a different release.
    non-fabrication documentation layer.
 4. Commit development checkpoints to the feature branch. A collaborator can
    check out that ECAD commit and initialize a workbench against their checkout
-   to continue. Share provisional part branches as needed so the draft parts
-   referenced by the workbench can be restored. Validate a completed block
-   with `uv run --locked python tools/library.py check`.
+   to continue. Commit any board-local snapshots with the workbench.
+   Validate with `uv run --locked python tools/library.py check` and KiCad 10.
+   For paired blocks the checker compares KiCad's exported pin connectivity
+   with PCB pad nets, independent of net naming. Use self-contained flat
+   fragments with annotated references and explicit numbered pins. Check
+   external nets, single-pin labels, geometry and routing on the destination
+   board in KiCad; matching internal nets cannot establish these.
 5. Open an `ecad-library` PR for independent review. Review component
    revisions, the reusable interface and the layout as a pair. Publish
    through the normal [immutable library release](releases.md). A fix uses

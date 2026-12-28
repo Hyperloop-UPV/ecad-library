@@ -87,12 +87,14 @@ and `unrepresented_pads`. In the KiCad library symbol, leave **Footprint**
 blank and enable **Exclude from board**. Keep the BOM enabled by default.
 Treat the separately mounted holder as its own part with a footprint.
 
-**3D models.** Keep portable `${KICAD10_3DMODEL_DIR}` references for standard
-parts. For critical mechanical interfaces or custom models, verify the STEP
-geometry and placement against the drawing and control the model revision
-and license in the shared library. Avoid workstation-specific paths. The
-record, symbol, footprint and declared model files are covered by the snapshot,
-release manifest and attestation.
+**Artifacts.** Use the native editors and a schema 2 record with
+`record_type: artifact` and an `artifact_type`. Mechanical and graphical
+artifacts are PCB-only; omit the symbol and put `Part ID` and `Part Revision`
+on the footprint. For electrical artifacts supply `symbol: <ID>_R<revision>`
+and matching numbered pins and pads. Place these from the schematic. Set
+native BOM and placement exclusions on artifacts. Never put purchase
+requirements on them. If a v2 record intentionally omits models, explain
+why in `model_omission_reason`. Check the exact paths of every declared model.
 
 ## Validate and review
 
@@ -117,6 +119,10 @@ one ID when possible; multiple IDs always produce independent PRs.
 snapshot branch state but does not delete assets, branches or PRs. Published
 identities and all released assets are immutable. Before withdrawing an
 unpublished draft, check open reviews and downstream boards manually.
+Record a retirement or engineering warning in `advisories.json` through
+review: map the exact `ID@revision` to a nonempty note including rationale,
+evidence and any replacement. The manifest covers this registry. A pinned
+board sees the guidance at that release; check current main for later notices.
 
 For manual Git work, keep each PR scoped to one part. Install KiCad 10 and
 [uv](https://docs.astral.sh/uv/). Run from a checkout of the individual PR:

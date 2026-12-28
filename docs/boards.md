@@ -12,12 +12,13 @@ From the folder containing `Board.kicad_pro`, run the following once with
 ```sh
 git submodule add https://github.com/Hyperloop-UPV/ecad-library.git ecad-library
 git -C ecad-library fetch --tags
-git -C ecad-library switch --detach v0.2.0
+git -C ecad-library switch --detach "$ECAD_TAG"
 uv run --project ecad-library --locked python ecad-library/tools/library.py link-project Board.kicad_pro
 git add -- .gitmodules ecad-library sym-lib-table fp-lib-table design-block-lib-table
 ```
 
-Replace `v0.2.0` with an approved immutable release. Confirm the resulting
+Set `ECAD_TAG` first to an approved immutable release with a schema **2**
+manifest. Development releases v0.1.0 and v0.2.0 are ineligible. Confirm the resulting
 gitlink is the intended release commit before committing. Do not leave a new
 board pinned to the current default branch head.
 
@@ -43,19 +44,19 @@ component, including a one-off or a draft, in `ecad-library`.
 ## Update the library
 
 Choose a [published release](https://github.com/Hyperloop-UPV/ecad-library/releases).
-From the board repository, substitute its tag below. The command verifies
-release evidence and checks that every draft file matches the publication.
+From the board repository, set `ECAD_TAG` to its tag. The command verifies
+release evidence and preserves all draft snapshots.
 
 ```sh
-hw library update v0.2.0 --dry-run
-hw library update v0.2.0
+hw library update "$ECAD_TAG" --dry-run
+hw library update "$ECAD_TAG"
 git diff --cached
 ```
 
-If files changed during review, inspect the differences, rebuild the
-affected drafts and update placed instances in KiCad explicitly. Review
-and commit the staged pin, removal of the draft list and any design changes
-together. `hw library sync` restores the current pin without upgrading it.
+The same identity may exist in both native libraries during promotion.
+Compare the purchase requirements, pinout, land pattern and model changes.
+Update instances explicitly in KiCad, keeping unready drafts local.
+`hw library sync` restores the committed pin without upgrading it.
 
 ## Try a draft
 
@@ -76,6 +77,15 @@ KiCad library tables resolve snapshots in a clean clone; the authoring clone
 is needed only to import or refresh one. `hw library refresh <ID>` explicitly
 adopts changed source bytes. `hw library remove <ID>` refuses to remove a
 snapshot still used by a schematic or PCB.
+
+For byte-identical land patterns and models already in the pin, a local
+record can specify `"footprint_library": "HLUPV_Footprints"` and retain the
+shared name on its draft symbol. Omit local copies of those assets. Otherwise
+use `HLUPV_DraftFootprints:<name>` and model references under
+`${KIPRJMOD}/drafts/footprints/HLUPV_DraftFootprints.3dshapes/<name>/`.
+Every draft asset must belong to a record. Strict review permits only
+empty `.gitkeep` placeholders. Board-owned WIP circuits can be copied as
+native groups; keep reusable block libraries outside production boards.
 
 Without `hw`, use released parts directly from KiCad. For an unreleased WIP
 part, manually copy its record and CAD assets into the same local draft paths,

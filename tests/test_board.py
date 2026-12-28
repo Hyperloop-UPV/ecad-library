@@ -105,7 +105,7 @@ class BoardTest(unittest.TestCase):
         record_path.write_text(json.dumps(record))
 
         symbol_lib = (self.upstream / SYMBOL).read_text()
-        symbol_lib = symbol_lib.replace("HLUPV-FIXTURE_R1", symbol_name)
+        symbol_lib = symbol_lib.replace("HLUPV-FIXTURE", part_id)
         symbol_lib = symbol_lib.replace(
             "HLUPV_Footprints:Fixture_TwoPads",
             f"HLUPV_DraftFootprints:{footprint_name}",
@@ -165,6 +165,60 @@ class BoardTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "provisional drafts"):
             verify_board(self.board)
         verify_board(self.board, allow_drafts=True)
+
+    def test_orphan_draft_assets_never_pass(self):
+        extra = self.board / "design/drafts/symbols/HLUPV_Drafts.kicad_symdir/Orphan.kicad_sym"
+        extra.parent.mkdir(parents=True)
+        extra.write_text("(kicad_symbol_lib)")
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "provisional drafts"):
+            verify_board(self.board)
+        with self.assertRaisesRegex(ValueError, "no catalogue revision"):
+            verify_board(self.board, allow_drafts=True)
+
+    def test_release_and_draft_coexist_during_promotion(self):
+        self.add_local_draft()
+        folder = self.board / "design/drafts"
+        for path in sorted(folder.rglob("*"), reverse=True):
+            if path.is_file():
+                path.write_bytes(path.read_bytes().replace(b"HLUPV-DRAFT", b"HLUPV-FIXTURE"))
+            path.rename(path.with_name(path.name.replace("HLUPV-DRAFT", "HLUPV-FIXTURE")))
+        for path in (self.sch, self.pcb):
+            path.write_text(path.read_text().replace("HLUPV-DRAFT", "HLUPV-FIXTURE"))
+        self.commit()
+        verify_board(self.board, allow_drafts=True)
+        cat = Catalogue(self.upstream, json.loads(release_manifest(self.upstream, TAG)),
+                        board=self.board, allow_drafts=True)
+        fields = {"Part ID": "HLUPV-FIXTURE", "Part Revision": "1"}
+        self.assertNotEqual(cat.resolve(fields, "draft", "HLUPV_Drafts:X")[2][1],
+                            cat.resolve(fields, "released", "HLUPV_Parts:X")[2][1])
+        footprint = next(folder.rglob("*.kicad_mod"))
+        footprint.write_text(footprint.read_text().replace('(pad "2"', '(pad "3"'))
+        self.commit()
+        with self.assertRaisesRegex(ValueError, "missing pad"):
+            verify_board(self.board, allow_drafts=True)
+
+    def test_electrical_artifact_is_a_schematic_and_pcb_pair(self):
+        path = self.upstream / "parts/HLUPV-FIXTURE/1.json"
+        record = json.loads(path.read_bytes())
+        record.pop("purchase_spec")
+        record.update(schema_version=2, record_type="artifact", artifact_type="electrical",
+                      symbol="HLUPV-FIXTURE_R1")
+        path.write_text(json.dumps(record))
+        commit_fixture(self.upstream)
+        cat = Catalogue(self.upstream, json.loads(release_manifest(self.upstream, TAG)))
+        from tools.verify_board import schematic_parts, check_pcb
+        parts = schematic_parts(self.project, cat, {self.sch})
+        self.assertTrue(check_pcb(self.pcb, cat, parts))
+        self.pcb.write_text(self.pcb.read_text().replace('(attr smd)', '(attr smd) '
+                            '(property "Part ID" "HLUPV-FIXTURE") (property "Part Revision" "1")'))
+        with self.assertRaisesRegex(ValueError, "PCB-only"):
+            check_pcb(self.pcb, cat, {})
+        fp = self.upstream / FOOTPRINT
+        fp.write_text(fp.read_text().replace('(pad "2"', '(pad "3"'))
+        commit_fixture(self.upstream)
+        with self.assertRaisesRegex(ValueError, "missing pad"):
+            release_manifest(self.upstream, TAG)
 
     def test_pcb_artifact_resolves_without_schematic_symbol(self):
         symbol = self.upstream / SYMBOL
@@ -330,6 +384,11 @@ class BoardTest(unittest.TestCase):
         self.commit()
         verify_board(self.board)
 
+        original = self.sch.read_text()
+        self.sch.write_text(original.replace('"Value" "100R"', '"Value" "arbitrary"'))
+        self.rejects("invalid passive Value")
+        self.sch.write_text(original)
+        self.commit()
         for field, value in (("Tolerance", ""), ("Voltage", "12V"), ("Power", "1/8W")):
             text = self.sch.read_text()
             pattern = f'(property "{field}" "'
@@ -403,6 +462,13 @@ class BoardTest(unittest.TestCase):
         verify_board(self.board)
 
         text = self.sch.read_text()
+        pcb = self.pcb.read_text()
+        self.pcb.write_text(pcb.replace("(attr smd)", '(attr smd) (property "Current limit" "3A")'))
+        self.rejects("PCB Current limit disagrees")
+        self.pcb.write_text(pcb)
+        other = placement.replace('(unit 1)', '(unit 2)').replace('"2A"', '"3A"')
+        self.sch.write_text(text.replace(placement, placement + other))
+        self.rejects("inconsistent multi-unit Current limit")
         start = text.index('(property "Current limit" "') + len('(property "Current limit" "')
         end = text.index('"', start)
         self.sch.write_text(text[:start] + text[end:])
