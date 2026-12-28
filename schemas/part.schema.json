@@ -221,13 +221,14 @@
               "else": {
                 "if": {
                   "properties": {"record_type": {"const": "part"}},
-                  "required": ["record_type"],
-                  "then": {
+                  "required": ["record_type"]
+                },
+                "then": {
+                    "not": {"anyOf": [{"required": ["template_type"]}, {"required": ["instance_fields"]}]},
                     "anyOf": [
                       {"required": ["manufacturer_parts"]},
                       {"required": ["purchase_spec"]}
                     ]
-                  }
                 }
               }
             },

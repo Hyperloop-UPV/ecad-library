@@ -151,6 +151,19 @@ class LibraryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no matching released catalogue identity"):
             check_blocks(self.root)
 
+    @unittest.skipUnless(shutil.which("kicad-cli") or os.getenv("KICAD_CLI"), "needs KiCad")
+    def test_native_transplant_remaps_refs_but_not_connections(self):
+        source = Path(__file__).parent / "fixtures/block/Sensor_Input_RC_R1.kicad_block"
+        destination = self.root / BLOCKS / source.name
+        shutil.copytree(source, destination)
+        for path in destination.glob("*.kicad_*"):
+            path.write_text(path.read_text().replace('"R1"', '"R105"').replace('"C1"', '"C207"'))
+        self.assertEqual(check_blocks(self.root, native=True), 1)
+        pcb = destination / "Sensor_Input_RC_R1.kicad_pcb"
+        pcb.write_text(pcb.read_text().replace('(net 1 "RC")', '', 2))
+        with self.assertRaisesRegex(ValueError, "connectivity differs"):
+            check_blocks(self.root, native=True)
+
     def test_empty_v2_manifest_is_valid_and_old_versions_are_rejected(self):
         shutil.rmtree(self.root / "parts/HLUPV-FIXTURE")
         (self.root / SYMBOL).unlink()

@@ -3,7 +3,16 @@
   (generator "eeschema")
   (uuid "11111111-1111-4111-8111-111111111111")
   (paper "A4")
-  (lib_symbols)
+  (lib_symbols
+    (symbol "HLUPV_Parts:HLUPV-FIXTURE_R1"
+      (in_bom yes) (on_board yes)
+      (property "Reference" "R" (at 0 0 0))
+      (property "Value" "Fixture" (at 0 0 0))
+      (symbol "HLUPV-FIXTURE_R1_1_1"
+        (pin passive line (at -3.81 0 0) (length 2.54) (name "~") (number "1"))
+        (pin passive line (at 3.81 0 180) (length 2.54) (name "~") (number "2")))))
+  (wire (pts (xy 103.81 80) (xy 116.19 80))
+    (stroke (width 0) (type default)) (uuid "99999999-9999-4999-8999-999999999999"))
   (symbol
     (lib_id "HLUPV_Parts:HLUPV-FIXTURE_R1")
     (at 100 80 0)
@@ -20,6 +29,8 @@
     (property "Part Revision" "1")
     (pin "1" (uuid "44444444-4444-4444-8444-444444444444"))
     (pin "2" (uuid "55555555-5555-4555-8555-555555555555"))
+    (instances (project "Sensor_Input_RC_R1"
+      (path "/11111111-1111-4111-8111-111111111111" (reference "R1") (unit 1))))
   )
   (symbol
     (lib_id "HLUPV_Parts:HLUPV-FIXTURE_R1")
@@ -37,5 +48,8 @@
     (property "Part Revision" "1")
     (pin "1" (uuid "66666666-6666-4666-8666-666666666666"))
     (pin "2" (uuid "77777777-7777-4777-8777-777777777777"))
+    (instances (project "Sensor_Input_RC_R1"
+      (path "/11111111-1111-4111-8111-111111111111" (reference "C1") (unit 1))))
   )
+  (sheet_instances (path "/" (page "1")))
 )

@@ -24,10 +24,13 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked
       - name: Test library tooling
+        env:
+          KICAD_CLI: ${{ github.workspace }}/.github/kicad-cli
         run: uv run --locked python -m unittest discover -s tests -v
       - name: Validate catalogue
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          KICAD_CLI: ${{ github.workspace }}/.github/kicad-cli
         run: |
           if [ -n "$BASE_SHA" ]; then
             uv run --locked python tools/library.py check --base "$BASE_SHA"
