@@ -2,11 +2,11 @@
   "schema_version": 1,
   "part_id": "HLUPV-50PGCQC3",
   "revision": 1,
-  "description": "Bidirectional dual transient-voltage-suppression diode, center on pin 3",
+  "description": "Dual bidirectional CAN ESD protection, 24 V, 17 pF max per line at 0 V, SOT23, common pin 3",
   "footprint": "SOT-23",
   "provenance": {
     "symbol": {
-      "source": "KiCad library contributors; Device:D_TVS_Dual_AAC; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol D_TVS_Dual_AAC adapted for HLUPV-50PGCQC3_R1 (identity and fields)",
+      "source": "KiCad library contributors; Device:D_TVS_Dual_AAC; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol D_TVS_Dual_AAC adapted for HLUPV-50PGCQC3_R1 (identity and fields); raised visible fields for pin-number clearance",
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     },
     "footprint": {
@@ -17,10 +17,10 @@
   "manufacturer_parts": [
     {
       "manufacturer": "Nexperia",
-      "mpn": "PESD1CAN"
+      "mpn": "PESD1CAN,215"
     }
   ],
-  "datasheet": "https://octopart.com/datasheet/nexperia/PESD1CAN%2C215",
+  "datasheet": "https://assets.nexperia.com/documents/data-sheet/PESD1CAN.pdf",
   "models": [
     "SOT-23.step"
   ]
