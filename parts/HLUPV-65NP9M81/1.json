@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-65NP9M81",
+  "revision": 1,
+  "description": "Single-port 10/100BASE-TX RJ45 connector with integrated magnetics, non-PoE, tab down",
+  "footprint": "WE-RJ45LAN_7499011222A",
+  "provenance": {
+    "symbol": {
+      "source": "Würth Elektronik KiCad-Library repository, official 7499011222A symbol/footprint/model; verified against datasheet; https://github.com/WurthElektronik/KiCad-Library; Transformer_Wurth_WE-RJ45LAN.kicad_sym; SHA256:133ab83e35dbc08ceb7a617bf33a446297d79ebcc2a6472676d30fd30ef49209; symbol 7499011222A adapted for HLUPV-65NP9M81_R1 (identity and fields)",
+      "license": "Würth Elektronik KiCad model disclaimer: free of charge use, remains property of Würth Elektronik; use subject to Disclaimer_WE_KiCad_library.pdf in repository"
+    },
+    "footprint": {
+      "source": "Würth Elektronik KiCad-Library repository, official 7499011222A symbol/footprint/model; verified against datasheet; https://github.com/WurthElektronik/KiCad-Library; T_Wurth_WE-RJ45LAN_7499011222A.kicad_mod; SHA256:9130842db633adaf13e4b65d22ce19a177b5a45043dbba9ff39f28f4beb778c6; renamed T_Wurth_WE-RJ45LAN_7499011222A to WE-RJ45LAN_7499011222A; 3D model T_Wurth_WE-RJ45LAN_7499011222A.step SHA256:6696d1e4530f595febb002cada17f8ff03aff1e9c685707e4b803582e2730cf9",
+      "license": "Würth Elektronik KiCad model disclaimer: free of charge use, remains property of Würth Elektronik; use subject to Disclaimer_WE_KiCad_library.pdf in repository"
+    }
+  },
+  "models": [
+    "T_Wurth_WE-RJ45LAN_7499011222A.step"
+  ],
+  "manufacturer_parts": [
+    {
+      "manufacturer": "Würth Elektronik",
+      "mpn": "7499011222A"
+    }
+  ],
+  "datasheet": "https://www.we-online.com/components/products/datasheet/7499011222A.pdf",
+  "purchase_spec": "7499011222A; 100BASE-TX; 1:1 transformer; 350 µH OCL min; 2250 VDC isolation 1 min; -40 to +85 °C"
+}
