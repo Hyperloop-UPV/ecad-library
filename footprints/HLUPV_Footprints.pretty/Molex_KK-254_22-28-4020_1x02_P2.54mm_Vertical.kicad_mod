@@ -1,8 +1,8 @@
-(footprint "PinHeader_1x02_P2.54mm_Vertical"
+(footprint "Molex_KK-254_22-28-4020_1x02_P2.54mm_Vertical"
 	(version 20260206)
-	(generator "kicad-footprint-generator")
+	(generator "pcbnew")
 	(layer "F.Cu")
-	(descr "Through hole straight pin header, 1x02, 2.54mm pitch, single row")
+	(descr "Molex KK 254, SD-42375-001 rev V, 1x02, 2.54 mm pitch, 1.02 +/- 0.05 mm finished holes")
 	(tags "Through hole pin header THT 1x02 2.54mm single row")
 	(property "Reference" "REF**"
 		(at 0 -2.38 0)
@@ -14,20 +14,9 @@
 			)
 		)
 	)
-	(property "Value" "PinHeader_1x02_P2.54mm_Vertical"
+	(property "Value" "Molex_KK-254_22-28-4020_1x02_P2.54mm_Vertical"
 		(at 0 4.92 0)
 		(layer "F.Fab")
-		(effects
-			(font
-				(size 1 1)
-				(thickness 0.15)
-			)
-		)
-	)
-	(property "KiLib_Generator" "connector/pin_header_socket"
-		(at 0 0 0)
-		(layer "F.SilkS")
-		(hide yes)
 		(effects
 			(font
 				(size 1 1)
@@ -102,7 +91,7 @@
 		(layer "F.CrtYd")
 	)
 	(fp_line
-		(start -1.27 -0.635)
+		(start -1.245 -0.635)
 		(end -0.635 -1.27)
 		(stroke
 			(width 0.1)
@@ -111,8 +100,8 @@
 		(layer "F.Fab")
 	)
 	(fp_line
-		(start -1.27 3.81)
-		(end -1.27 -0.635)
+		(start -1.245 3.81)
+		(end -1.245 -0.635)
 		(stroke
 			(width 0.1)
 			(type solid)
@@ -121,7 +110,7 @@
 	)
 	(fp_line
 		(start -0.635 -1.27)
-		(end 1.27 -1.27)
+		(end 1.245 -1.27)
 		(stroke
 			(width 0.1)
 			(type solid)
@@ -129,8 +118,8 @@
 		(layer "F.Fab")
 	)
 	(fp_line
-		(start 1.27 -1.27)
-		(end 1.27 3.81)
+		(start 1.245 -1.27)
+		(end 1.245 3.81)
 		(stroke
 			(width 0.1)
 			(type solid)
@@ -138,8 +127,8 @@
 		(layer "F.Fab")
 	)
 	(fp_line
-		(start 1.27 3.81)
-		(end -1.27 3.81)
+		(start 1.245 3.81)
+		(end -1.245 3.81)
 		(stroke
 			(width 0.1)
 			(type solid)
@@ -159,19 +148,19 @@
 	(pad "1" thru_hole rect
 		(at 0 0)
 		(size 1.7 1.7)
-		(drill 1)
+		(drill 1.02)
 		(layers "*.Cu" "*.Mask")
 		(remove_unused_layers no)
 	)
 	(pad "2" thru_hole circle
 		(at 0 2.54)
 		(size 1.7 1.7)
-		(drill 1)
+		(drill 1.02)
 		(layers "*.Cu" "*.Mask")
 		(remove_unused_layers no)
 	)
 	(embedded_fonts no)
-	(model "${KIPRJMOD}/ecad-library/footprints/HLUPV_Footprints.pretty/PinHeader_1x02_P2.54mm_Vertical.3dshapes/PinHeader_1x02_P2.54mm_Vertical.step"
+	(model "${KIPRJMOD}/ecad-library/footprints/HLUPV_Footprints.pretty/Molex_KK-254_22-28-4020_1x02_P2.54mm_Vertical.3dshapes/Molex_22-28-4020.step"
 		(offset
 			(xyz 0 0 0)
 		)

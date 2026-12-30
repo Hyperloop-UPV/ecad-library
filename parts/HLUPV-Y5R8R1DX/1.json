@@ -2,15 +2,15 @@
   "schema_version": 1,
   "part_id": "HLUPV-Y5R8R1DX",
   "revision": 1,
-  "description": "Generic connector, single row, 01x02, script generated (kicad-library-utils/schlib/autogen/connector/)",
-  "footprint": "PinHeader_1x02_P2.54mm_Vertical",
+  "description": "Molex KK 254 breakaway header, 1x02, 2.54 mm pitch, vertical, unshrouded, through-hole, tin, 6.09 mm mating pins",
+  "footprint": "Molex_KK-254_22-28-4020_1x02_P2.54mm_Vertical",
   "provenance": {
     "symbol": {
       "source": "KiCad library contributors; Connector_Generic:Conn_01x02; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:b40057d620867e58e8c3d1be9ab822bba6955e76ccfc566fd0945eedcf527fd3; symbol Conn_01x02 adapted for HLUPV-Y5R8R1DX_R1 (identity and fields)",
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     },
     "footprint": {
-      "source": "KiCad library contributors; Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:5301303268f72ba9cc94b7fdbac355951933e6854272ce8d300b679b86b5d45d; 3D model PinHeader_1x02_P2.54mm_Vertical.step SHA256:1015a6c655d327ce167862d989f5f32be2eb60548ebe2375847677a84ac229c1",
+      "source": "KiCad library contributors; Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:5301303268f72ba9cc94b7fdbac355951933e6854272ce8d300b679b86b5d45d; adapted drill, fab outline and model for Molex SD-42375-001 rev V sheets 1-2; original simplified Hyperloop UPV STEP envelope made with CadQuery 2.8.0 (2.49 x 5.08 x 2.29 mm insulator, 6.09 mm mating, 3.18 mm tail); Molex_22-28-4020.step SHA256:c5dfbacde589a60f4563d72a36d41573ad6f8a368a6b8e6382f28165c95d31bc",
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     }
   },
@@ -20,8 +20,8 @@
       "mpn": "22-28-4020"
     }
   ],
-  "datasheet": "https://octopart.com/datasheet/molex/22-28-4020",
+  "datasheet": "https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/423/42375/022284020_sd.pdf",
   "models": [
-    "PinHeader_1x02_P2.54mm_Vertical.step"
+    "Molex_22-28-4020.step"
   ]
 }
