@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-VQXJZQXP",
+  "revision": 1,
+  "description": "Dual bidirectional CAN FD ESD protection, 24 V, 6 pF max per line at 2.5 V, SOT23, common pin 3",
+  "footprint": "SOT-23",
+  "provenance": {
+    "symbol": {
+      "source": "KiCad library contributors; Device:D_TVS_Dual_AAC; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol D_TVS_Dual_AAC adapted for HLUPV-VQXJZQXP_R1 (identity and fields); raised visible fields for pin-number clearance",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    },
+    "footprint": {
+      "source": "KiCad library contributors; Package_TO_SOT_SMD:SOT-23; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:0d88c86c1b6d8c1aae4aa8c09386264c089d4451a128b6ccd63ed253f4300b15; 3D model SOT-23.step SHA256:dd5d1711204e1d8d26cd11490923bd84340820baa69538c385a4300ec2539bc0",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    }
+  },
+  "models": [
+    "SOT-23.step"
+  ],
+  "manufacturer_parts": [
+    {
+      "manufacturer": "Nexperia",
+      "mpn": "PESD2CANFD24V-T"
+    }
+  ],
+  "datasheet": "https://assets.nexperia.com/documents/data-sheet/PESD2CANFD24V-T.pdf"
+}
