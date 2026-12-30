@@ -1,0 +1,5 @@
+{
+  "description": "Single-node CAN physical-layer interface for 3.3 V MCU logic and a 5 V TJA1051T/3 transceiver. Includes logic tuning links, common-mode choke, bus protection, optional DNP line capacitors, and selectable split termination. Exposes TX, RX, SLNT, VIO, +5 V, GND, CAN_P and CAN_N. Enable termination only at a physical bus end; review population when placing multiple nodes on the same bus.",
+  "keywords": "CAN CAN-FD transceiver TJA1051 CANH CANL split-termination SLNT",
+  "fields": {}
+}
