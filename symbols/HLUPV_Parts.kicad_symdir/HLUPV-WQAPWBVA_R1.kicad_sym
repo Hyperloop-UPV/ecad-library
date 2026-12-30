@@ -24,7 +24,7 @@
 				)
 			)
 		)
-    (property "Value" "Varistor"
+    (property "Value" "82306050029"
 			(at -3.175 0 90)
 			(show_name no)
 			(do_not_autoplace no)
@@ -34,7 +34,7 @@
 				)
 			)
 		)
-    (property "Footprint" "HLUPV_Footprints:R_0603_1608Metric"
+    (property "Footprint" "HLUPV_Footprints:D_0603_1608Metric"
 			(at -1.778 0 90)
 			(show_name no)
 			(do_not_autoplace no)
