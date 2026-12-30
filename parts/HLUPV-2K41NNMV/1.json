@@ -1,0 +1,48 @@
+{
+  "schema_version": 2,
+  "part_id": "HLUPV-2K41NNMV",
+  "revision": 1,
+  "description": "0603 zero-ohm jumper template; set the maximum resistance and minimum rated current for each placement.",
+  "footprint": "R_0603_1608Metric",
+  "provenance": {
+    "symbol": {
+      "source": "KiCad library contributors; Device:R; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol R adapted for HLUPV-2K41NNMV_R1 (identity and fields)",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    },
+    "footprint": {
+      "source": "KiCad library contributors; Resistor_SMD:R_0603_1608Metric; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:7190ac4a00125b807e54129ef0d87d87f2a658eeb74d025a7028203419b09f23; 3D model R_0603_1608Metric.step SHA256:32b60678d47a12a7c1082f3a49467c04daffd3ae5ba74442ec7be33d7b94baf5",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    }
+  },
+  "models": [
+    "R_0603_1608Metric.step"
+  ],
+  "record_type": "template",
+  "template_type": "component",
+  "instance_fields": [
+    {
+      "name": "Value",
+      "type": "enum",
+      "allowed_values": [
+        "0R"
+      ],
+      "required": true
+    },
+    {
+      "name": "Maximum Resistance",
+      "type": "quantity",
+      "dimension": "resistance",
+      "unit": "Ω",
+      "comparison": "max",
+      "required": true
+    },
+    {
+      "name": "Minimum Rated Current",
+      "type": "quantity",
+      "dimension": "current",
+      "unit": "A",
+      "comparison": "min",
+      "required": true
+    }
+  ]
+}
