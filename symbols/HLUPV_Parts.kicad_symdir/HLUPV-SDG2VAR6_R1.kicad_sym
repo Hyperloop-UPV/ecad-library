@@ -22,7 +22,7 @@
 				)
 			)
 		)
-    (property "Value" "Choke_CommonMode_FerriteCore_1243"
+    (property "Value" "DLW43SH510XK2L"
 			(at 0 -4.445 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -43,7 +43,7 @@
 				)
 			)
 		)
-    (property "Datasheet" "https://octopart.com/datasheet/murata/DLW43SH510XK2L"
+    (property "Datasheet" "https://pim.murata.com/asset/pim4/commonModeChokeCoilCommonModeNoiseFilter/QFLC9101_PDF_COMMONMODECHOKECOILCOMMONMODENOISEFILTER?lastModifiedDatetime=20250918112953"
 			(at 0 -8.255 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -54,7 +54,7 @@
 				)
 			)
 		)
-    (property "Description" "Generic common-mode choke, ferrite core, 1243 pin order"
+    (property "Description" "Two-line common-mode choke, 51 uH at 1 MHz, 230 mA, 50 V DC, 4.5 x 3.2 mm, windings 1-2 and 4-3"
 			(at 4.064 -0.762 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -65,7 +65,7 @@
 				)
 			)
 		)
-    (property "ki_keywords" "signal line filter"
+    (property "ki_keywords" "Murata DLW43SH CAN common-mode choke 51uH 1812"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
