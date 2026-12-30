@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-YWJZEFTH",
+  "revision": 1,
+  "description": "Ferrite bead, 120 Ω at 100 MHz, 0805, 600 mA, 190 mΩ max DCR",
+  "footprint": "L_0805_2012Metric",
+  "provenance": {
+    "symbol": {
+      "source": "KiCad library contributors; Device:FerriteBead_Small; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol FerriteBead_Small adapted for HLUPV-YWJZEFTH_R1 (identity and fields)",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    },
+    "footprint": {
+      "source": "KiCad library contributors; Inductor_SMD:L_0805_2012Metric; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:22f5100d304229ddc07ba8218e3b631d6db4f8fe0b5c310b078c7e41ad56517d; 3D model L_0805_2012Metric.step SHA256:751a8ae26d20698bfe8303aa2fc7ec986a8b9a7154699b94bf2a13d4ad401425",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    }
+  },
+  "models": [
+    "L_0805_2012Metric.step"
+  ],
+  "manufacturer_parts": [
+    {
+      "manufacturer": "Murata Electronics",
+      "mpn": "BLM21BB121SN1D"
+    }
+  ],
+  "datasheet": "https://www.murata.com/en-us/products/en-us/products/productdata/8796738977822/ENFA0005.pdf",
+  "purchase_spec": "Impedance: 120 Ω at 100 MHz; DC current: 600 mA; DCR: 190 mΩ max; 0805; -55 to +125 °C"
+}
