@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-SDG2VAR6",
+  "revision": 1,
+  "description": "Two-line common-mode choke, 51 uH at 1 MHz, 230 mA, 50 V DC, 4.5 x 3.2 mm, windings 1-2 and 4-3",
+  "footprint": "Murata_DLW43SH_1812_4pad",
+  "provenance": {
+    "symbol": {
+      "source": "KiCad library contributors; Filter:Choke_CommonMode_FerriteCore_1243; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:c194dbb43fd3283494ef7e59bc696cd394e765920f53b912239f20f8cbf89a06; symbol Choke_CommonMode_FerriteCore_1243 adapted for HLUPV-SDG2VAR6_R1 (identity and fields)",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    },
+    "footprint": {
+      "source": "SnapMagic (formerly SnapEDA); Murata DLW43SH510XK2L CAD footprint; Murata_DLW43SH_1812_4pad.kicad_mod; SHA256:d74695bda0624cd47bc1185f86d5fc8fe8d2f5dbe553bf2c0ce4a82d244cbb37; 3D model Murata_DLW43SH510XK2L.step SHA256:0aadd1fb154a6b4781b3da177a190da4047ab9921b18ed84fb7faf875f1155dd; checked lands against JEFL243C_9101S-01 section 11.1; corrected pin 1, fabrication outline, fields and STEP orientation; inherit board mask expansion",
+      "license": "CC-BY-SA-4.0 with SnapMagic Design Exception 1.0"
+    }
+  },
+  "manufacturer_parts": [
+    {
+      "manufacturer": "Murata",
+      "mpn": "DLW43SH510XK2L"
+    }
+  ],
+  "datasheet": "https://pim.murata.com/asset/pim4/commonModeChokeCoilCommonModeNoiseFilter/QFLC9101_PDF_COMMONMODECHOKECOILCOMMONMODENOISEFILTER?lastModifiedDatetime=20250918112953",
+  "models": [
+    "Murata_DLW43SH510XK2L.step"
+  ]
+}
