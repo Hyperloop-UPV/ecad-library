@@ -2,7 +2,7 @@
   "schema_version": 1,
   "part_id": "HLUPV-ZSWBSAYS",
   "revision": 1,
-  "description": "High-Speed CAN Transceiver, separate VIO, silent mode, SOIC-8",
+  "description": "High-speed CAN transceiver, CAN FD up to 5 Mbit/s, 5 V supply, separate VIO and silent mode, SO8 (SOT96-1)",
   "footprint": "SO-8_3.9x4.9mm_P1.27mm",
   "provenance": {
     "symbol": {
@@ -17,10 +17,10 @@
   "manufacturer_parts": [
     {
       "manufacturer": "NXP",
-      "mpn": "TJA1051T-3"
+      "mpn": "TJA1051T/3,118"
     }
   ],
-  "datasheet": "https://www.mouser.es/datasheet/3/118/1/TJA1051.pdf",
+  "datasheet": "https://www.nxp.com/docs/en/data-sheet/TJA1051.pdf",
   "models": [
     "SO-8_3.9x4.9mm_P1.27mm.step"
   ]

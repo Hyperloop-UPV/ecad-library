@@ -22,7 +22,7 @@
 				(justify left)
 			)
 		)
-    (property "Value" "TJA1051T-3"
+    (property "Value" "TJA1051T/3"
 			(at 1.27 8.89 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -45,7 +45,7 @@
 				)
 			)
 		)
-    (property "Datasheet" "https://www.mouser.es/datasheet/3/118/1/TJA1051.pdf"
+    (property "Datasheet" "https://www.nxp.com/docs/en/data-sheet/TJA1051.pdf"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -56,7 +56,7 @@
 				)
 			)
 		)
-    (property "Description" "High-Speed CAN Transceiver, separate VIO, silent mode, SOIC-8"
+    (property "Description" "High-speed CAN transceiver, CAN FD up to 5 Mbit/s, 5 V supply, separate VIO and silent mode, SO8 (SOT96-1)"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -67,7 +67,7 @@
 				)
 			)
 		)
-    (property "ki_keywords" "High-Speed CAN Transceiver"
+    (property "ki_keywords" "CAN CAN-FD transceiver silent VIO TJA1051T/3"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -78,7 +78,7 @@
 				)
 			)
 		)
-    (property "ki_fp_filters" "SOIC*3.9x4.9mm*P1.27mm*"
+    (property "ki_fp_filters" "SO-8_3.9x4.9mm_P1.27mm"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -92,7 +92,7 @@
     (property "Part ID" "HLUPV-ZSWBSAYS" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Part Revision" "1" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (property "Manufacturer" "NXP" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
-    (property "MPN" "TJA1051T-3" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
+    (property "MPN" "TJA1051T/3,118" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))
     (symbol "HLUPV-ZSWBSAYS_R1_0_1"
 			(rectangle
 				(start -10.16 7.62)
