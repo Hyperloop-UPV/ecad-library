@@ -12,7 +12,7 @@ import sexpdata
 
 from tools.approval import board_pin, run, verify_release
 from tools.library import (
-    LIBRARY_TABLES, check_table, excluded_from_board, forms, read_kicad,
+    FOOTPRINTS, LIBRARY_TABLES, check_table, collect_library, excluded_from_board, forms, read_kicad,
 )
 
 
@@ -61,12 +61,20 @@ def pin_signature(symbol):
 
 
 def _positive_quantity(value, unit):
-    match = re.fullmatch(r"(\d+(?:\.\d+)?|\.\d+)([pnumkM]?)" + unit, value)
-    if not match:
-        return False
-    scale = {"": 0, "p": -12, "n": -9, "u": -6, "m": -3, "k": 3, "M": 6}
-    number = Decimal(match[1]) * (Decimal(10) ** scale[match[2]])
-    return number > 0
+    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?|\.[0-9]+)\s*([pnumkMG]?)\s*" + re.escape(unit), value)
+    return bool(match and len(match[1]) <= 24 and Decimal(match[1]) > 0)
+
+
+def _passive_value(raw, resistor):
+    # Same accepted notation as hw.passives.quantity, including jumpers and 4k7.
+    text = raw.replace("µ", "u").replace("μ", "u")
+    text = re.sub(r"(?i)(?:ohms?|Ω|R)$" if resistor else r"(?i)F$", "", text).rstrip()
+    text = re.sub(r"(?<=\d)\s+(?=[pnumkKMG]$)", "", text).replace("K", "k")
+    if match := re.fullmatch(r"([0-9]+)([pnumkMGR])([0-9]+)", text):
+        scale = "" if resistor and match[2] == "R" else match[2]
+        text = f"{match[1]}.{match[3]}{scale}"
+    match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?|\.[0-9]+)[pnumkMG]?", text)
+    return bool(match and len(match[1]) <= 24 and (resistor or Decimal(match[1]) > 0))
 
 
 def pad_signature(footprint):
@@ -92,40 +100,94 @@ def pad_signature(footprint):
 
 
 class Catalogue:
-    def __init__(self, library, manifest):
+    def __init__(self, library, manifest, *, board=None, allow_drafts=False):
         self.library = library
         self.entries = {(r["part_id"], str(r["revision"])): r for r in manifest["parts"]}
         self.cache = {}
+        self.provisional = {}
+        if board is not None:
+            self._add_board_drafts(board, allow_drafts, manifest["files"])
 
-    def resolve(self, fields, location):
+    def _add_board_drafts(self, board, allow_drafts, approved):
+        root = board / "design/drafts"
+        actual = set()
+        for path in root.rglob("*"):
+            if path.is_symlink():
+                raise ValueError(f"{path}: linked draft file")
+            if path.is_file() and not (path.name == ".gitkeep" and not path.read_bytes().strip()):
+                actual.add(path.relative_to(root))
+        if actual and not allow_drafts:
+            raise ValueError("board contains provisional drafts; resolve them before merging to main")
+        records, inventory = collect_library(root, released=(self.library, approved))
+        if extra := actual - inventory.keys():
+            raise ValueError(f"unreferenced draft assets: {sorted(extra)}")
+        for entry in records:
+            key = entry["part_id"], str(entry["revision"])
+            self.provisional[key] = dict(entry, _root=root)
+
+    def resolve(self, fields, location, native=""):
         key = fields.get("Part ID"), fields.get("Part Revision")
-        if key not in self.entries:
+        draft = native.startswith(("HLUPV_Drafts:", "HLUPV_DraftFootprints:"))
+        entries = self.provisional if draft else self.entries
+        if key not in entries:
             raise ValueError(f"{location}: unverified Part ID / Part Revision {key!r}")
-        entry = self.entries[key]
-        if key not in self.cache:
-            assets = [self.library / path for path in entry["assets"]]
-            symbol = next(path for path in assets if path.suffix == ".kicad_sym")
+        entry = entries[key]
+        cache_key = draft, key
+        if cache_key not in self.cache:
+            source_root = entry.get("_root", self.library)
+            assets = [source_root / path for path in entry["assets"]]
+            symbol_files = [path for path in assets if path.suffix == ".kicad_sym"]
+            if len(symbol_files) > 1:
+                raise ValueError(f"{location}: release manifest has multiple symbols")
             footprint_files = [path for path in assets if path.suffix == ".kicad_mod"]
+            if draft and (entry["footprint"] or "").startswith("HLUPV_Footprints:"):
+                name = entry["footprint"].split(":")[1]
+                footprint_files.append(self.library / FOOTPRINTS / f"{name}.kicad_mod")
             footprint = None
             if footprint_files:
                 if len(footprint_files) != 1:
                     raise ValueError(f"{location}: release manifest has multiple footprints")
                 path = footprint_files[0]
                 footprint = read_kicad(path.read_bytes(), "footprint", path)
-            self.cache[key] = (
-                json.loads((self.library / entry["record"]).read_bytes()),
-                one(read_kicad(symbol.read_bytes(), "kicad_symbol_lib", symbol), "symbol"),
+            symbol = None
+            if symbol_files:
+                path = symbol_files[0]
+                symbol = one(read_kicad(path.read_bytes(), "kicad_symbol_lib", path), "symbol")
+            self.cache[cache_key] = (
+                json.loads((source_root / entry["record"]).read_bytes()),
+                symbol,
                 footprint,
             )
-        record, symbol, footprint = self.cache[key]
+        record, symbol, footprint = self.cache[cache_key]
+        entry = dict(entry, _fields={f["name"] if isinstance(f, dict) else f
+                                    for f in record.get("instance_fields", [])})
+        if record.get("record_type") == "artifact":
+            return entry, symbol, footprint
         if record.get("record_type") == "template":
             template_fields = record["instance_fields"]
             if fields.get("Manufacturer") or fields.get("MPN"):
                 raise ValueError(f"{location}: template instances cannot claim an approved manufacturer/MPN")
-            for name in template_fields:
+            for descriptor in template_fields:
+                typed = isinstance(descriptor, dict)
+                name = descriptor["name"] if typed else descriptor
                 value = fields.get(name, "").strip()
-                if not value:
+                required = descriptor["required"] if typed else True
+                if required and not value:
                     raise ValueError(f"{location}: template instance needs a non-empty {name} field")
+                if not value:
+                    continue
+                if not typed and name == "Value" and record["template_type"] in {"resistor", "capacitor"}:
+                    if not _passive_value(value, record["template_type"] == "resistor"):
+                        raise ValueError(f"{location}: invalid passive Value {value!r}")
+                if typed and descriptor["type"] == "enum" and value not in descriptor["allowed_values"]:
+                    raise ValueError(f"{location}: {name} must be one of {descriptor['allowed_values']}")
+                if typed and descriptor["type"] == "bool" and value.casefold() not in {"true", "false"}:
+                    raise ValueError(f"{location}: {name} must be true or false")
+                if typed and descriptor["type"] == "quantity":
+                    if not _positive_quantity(value, descriptor["unit"]):
+                        raise ValueError(f"{location}: {name} must be a positive quantity in {descriptor['unit']}")
+                if typed and descriptor["type"] == "text" and not value.strip():
+                    raise ValueError(f"{location}: {name} must not be blank")
                 if record["template_type"] in {"resistor", "capacitor"} and name == "Tolerance":
                     if not re.fullmatch(r"(?:\d+(?:\.\d+)?|\.\d+)%", value):
                         raise ValueError(f"{location}: Tolerance must be a percentage such as 5%")
@@ -142,7 +204,7 @@ class Catalogue:
             choices = record.get("manufacturer_parts", [])
             if choices or "MPN" in fields or "Manufacturer" in fields:
                 choice = {"manufacturer": fields.get("Manufacturer"), "mpn": fields.get("MPN")}
-                if choice not in choices:
+                if not any(all(item.get(k) == v for k, v in choice.items()) for item in choices):
                     raise ValueError(f"{location}: unapproved manufacturer/MPN for {key}")
             if "Value" in fields and fields["Value"] != properties(symbol).get("Value"):
                 raise ValueError(f"{location}: Value differs from {entry['symbol']}")
@@ -155,13 +217,42 @@ def check_library_sources(board, project, paths):
     for path in sorted(paths):
         relative = path.relative_to(board)
         suffix = path.suffix.lower()
+        parts = relative.parts
+        draft_local = bool(
+            len(parts) >= 3
+            and parts[:2] == ("design", "drafts")
+            and (
+                (parts[2] == "parts" and len(parts) == 5 and suffix == ".json")
+                or (
+                    parts[2] == "symbols"
+                    and parts[3:4] == ("HLUPV_Drafts.kicad_symdir",)
+                    and suffix == ".kicad_sym"
+                    and len(parts) == 5
+                )
+                or (
+                    parts[2] == "footprints"
+                    and parts[3:4] == ("HLUPV_DraftFootprints.pretty",)
+                    and suffix == ".kicad_mod"
+                    and len(parts) == 5
+                )
+                or (
+                    parts[2] == "footprints"
+                    and parts[3:4] == ("HLUPV_DraftFootprints.3dshapes",)
+                    and len(parts) == 6
+                    and suffix in {".step", ".stp", ".wrl"}
+                )
+                or (parts[-1] == ".gitkeep" and len(parts) <= 6)
+            )
+        )
+        if parts[:2] == ("design", "drafts") and not draft_local:
+            raise ValueError(f"{relative}: unexpected board-local draft file")
         if path.name.lower() in LIBRARY_TABLES and path not in tables:
             raise ValueError(f"{relative}: unexpected KiCad library table")
         if any(part.lower().endswith((".kicad_blocks", ".kicad_block")) for part in relative.parts):
             raise ValueError(f"{relative}: design block libraries belong in ecad-library")
         if (suffix in {".kicad_sym", ".kicad_mod", ".kicad_dbl", ".kicad_httplib"}
                 or any(part.lower().endswith((".pretty", ".kicad_symdir")) for part in relative.parts)
-                or re.search(r"(^|/)parts/HLUPV-[^/]+/[0-9]+\.json$", relative.as_posix(), re.I)):
+                or re.search(r"(^|/)parts/HLUPV-[^/]+/[0-9]+\.json$", relative.as_posix(), re.I)) and not draft_local:
             raise ValueError(f"{relative}: component definitions belong in ecad-library")
         # SPICE models can also use .lib. Identify legacy KiCad files by their headers.
         if suffix in {".lib", ".mod"} and path.is_file():
@@ -172,6 +263,9 @@ def check_library_sources(board, project, paths):
         if table not in paths:
             raise ValueError(f"{table}: commit the shared library tables beside the project")
         check_table(table)
+
+
+IDENTITY_FIELDS = {"Part ID", "Part Revision", "Footprint", "Manufacturer", "MPN", "Value"}
 
 
 def schematic_parts(project, catalogue, sheets):
@@ -207,9 +301,17 @@ def schematic_parts(project, catalogue, sheets):
                 continue
             if "?" in ref or not ref or "Value" not in fields:
                 raise ValueError(f"{path}: incomplete physical symbol {ref!r}")
-            for variant, values in variants(paths[0], fields):
+            unit = dict(variants(paths[0], fields))
+            previous = placements.setdefault(ref, unit)
+            for variant in sorted(unit.keys() | previous.keys()):
+                values = unit.get(variant, fields)
                 location = f"{path.name}:{ref} {variant or 'base'}"
-                entry, approved, _ = catalogue.resolve(values, location)
+                native = lib_id if not variant or not values.get("Footprint") else values["Footprint"]
+                if values.get("Part ID") == fields.get("Part ID") and values.get("Part Revision") == fields.get("Part Revision"):
+                    native = lib_id
+                entry, approved, _ = catalogue.resolve(values, location, native)
+                if approved is None:
+                    raise ValueError(f"{location}: catalogue artifacts are PCB-only and cannot be placed in a schematic")
                 if not variant and lib_id != entry["symbol"]:
                     raise ValueError(f"{location}: expected {entry['symbol']}, got {lib_id}")
                 if entry["footprint"] is None and not excluded_from_board(symbol):
@@ -218,12 +320,9 @@ def schematic_parts(project, catalogue, sheets):
                     raise ValueError(f"{location}: expected footprint {entry['footprint']}")
                 if pin_signature(definition) != pin_signature(approved) or forms(definition, "extends"):
                     raise ValueError(f"{location}: cached pins differ from {entry['symbol']}")
-                previous = placements.setdefault(ref, {}).setdefault(variant, values)
-                for key in (
-                    "Part ID", "Part Revision", "Footprint", "Manufacturer", "MPN", "Value",
-                    "Tolerance", "Voltage", "Power", "Dielectric",
-                ):
-                    if previous.get(key) != values.get(key):
+                values["_native"] = native
+                for key in IDENTITY_FIELDS | entry["_fields"] | {"_native"}:
+                    if previous.get(variant, previous[""]).get(key) != values.get(key):
                         raise ValueError(f"{location}: inconsistent multi-unit {key}")
         for child in forms(sheet, "sheet"):
             filename = one_sheet_file(child)
@@ -260,14 +359,14 @@ def check_pcb(path, catalogue, placements):
             location = f"{path.name}:{ref} {name or 'base'}"
             placed = pcb_variants.get(name, fields)
             schematic = symbol.get(name, symbol.get(""))
-            entry, _, approved = catalogue.resolve(schematic or placed, location)
+            native = schematic["_native"] if schematic else part[1]
+            entry, approved_symbol, approved = catalogue.resolve(schematic or placed, location, native)
             if approved is None:
                 raise ValueError(f"{location}: a schematic-only part cannot have a PCB footprint")
+            if schematic is None and approved_symbol is not None:
+                raise ValueError(f"{location}: a PCB-only footprint needs an approved artifact identity")
             if schematic:
-                for key in (
-                    "Part ID", "Part Revision", "Manufacturer", "MPN", "Value", "Footprint",
-                    "Tolerance", "Voltage", "Power", "Dielectric",
-                ):
+                for key in IDENTITY_FIELDS | entry["_fields"]:
                     if key in placed and placed[key] != schematic.get(key):
                         raise ValueError(f"{location}: PCB {key} disagrees with schematic")
             if (part[1] != entry["footprint"] or placed.get("Footprint", part[1]) != part[1]
@@ -276,7 +375,7 @@ def check_pcb(path, catalogue, placements):
     return seen
 
 
-def verify_board(board):
+def verify_board(board, *, allow_drafts=False):
     if run("git", "rev-parse", "--show-toplevel", cwd=board) != str(board):
         raise ValueError("pass the root of the board repository")
     if run("git", "status", "--porcelain", cwd=board):
@@ -284,6 +383,9 @@ def verify_board(board):
     paths = {board / item for item in run("git", "ls-files", "-z", cwd=board).split("\0") if item}
     if any(path.is_symlink() for path in paths):
         raise ValueError("symlinks are unsupported in board repositories")
+    drafts = board / "design/drafts"
+    if any(p.is_file() and p not in paths for p in drafts.rglob("*")):
+        raise ValueError("untracked draft assets cannot be verified")
     projects = [p for p in paths if p.suffix == ".kicad_pro"]
     if len(projects) != 1:
         raise ValueError("expected exactly one tracked KiCad project")
@@ -293,17 +395,26 @@ def verify_board(board):
     check_library_sources(board, project, paths)
     library = project.parent / "ecad-library"
     manifest = verify_release(library, board_pin(board, project))
-    catalogue = Catalogue(library, manifest)
+    catalogue = Catalogue(
+        library, manifest, board=board, allow_drafts=allow_drafts
+    )
     placements = schematic_parts(project, catalogue, {p for p in paths if p.suffix == ".kicad_sch"})
     footprints = check_pcb(project.with_suffix(".kicad_pcb"), catalogue, placements)
+    suffix = f", {len(catalogue.provisional)} provisional drafts" if catalogue.provisional else ""
     print(f"Verified against {manifest['release_tag']}: {len(placements)} "
-          f"schematic references, {len(footprints)} PCB footprints.")
+          f"schematic references, {len(footprints)} PCB footprints{suffix}.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("board", type=Path)
+    parser.add_argument(
+        "--allow-drafts",
+        action="store_true",
+        help="allow tracked board-local draft identities for non-main WIP review",
+    )
     try:
-        verify_board(parser.parse_args().board.resolve())
+        args = parser.parse_args()
+        verify_board(args.board.resolve(), allow_drafts=args.allow_drafts)
     except (ValueError, KeyError, TypeError, IndexError, OSError, subprocess.SubprocessError) as error:
         sys.exit(f"Verified parts failed: {error}")

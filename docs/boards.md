@@ -11,9 +11,16 @@ From the folder containing `Board.kicad_pro`, run the following once with
 
 ```sh
 git submodule add https://github.com/Hyperloop-UPV/ecad-library.git ecad-library
+git -C ecad-library fetch --tags
+git -C ecad-library switch --detach "$ECAD_TAG"
 uv run --project ecad-library --locked python ecad-library/tools/library.py link-project Board.kicad_pro
-git add -- ecad-library sym-lib-table fp-lib-table design-block-lib-table
+git add -- .gitmodules ecad-library sym-lib-table fp-lib-table design-block-lib-table
 ```
+
+Set `ECAD_TAG` first to an approved immutable release with a schema **2**
+manifest. Development releases v0.1.0 and v0.2.0 are ineligible. Confirm the resulting
+gitlink is the intended release commit before committing. Do not leave a new
+board pinned to the current default branch head.
 
 Commit `.gitmodules`, the submodule pointer and the three tables. `${KIPRJMOD}`
 means the directory containing the KiCad project. The [table templates](../templates/board/)
@@ -37,43 +44,63 @@ component, including a one-off or a draft, in `ecad-library`.
 ## Update the library
 
 Choose a [published release](https://github.com/Hyperloop-UPV/ecad-library/releases).
-From the board repository, substitute its tag below. The command verifies
-release evidence and checks that every draft file matches the publication.
+From the board repository, set `ECAD_TAG` to its tag. The command verifies
+release evidence and preserves all draft snapshots.
 
 ```sh
-hw library update v0.2.0 --dry-run
-hw library update v0.2.0
+hw library update "$ECAD_TAG" --dry-run
+hw library update "$ECAD_TAG"
 git diff --cached
 ```
 
-If files changed during review, inspect the differences, rebuild the
-affected drafts and update placed instances in KiCad explicitly. Review
-and commit the staged pin, removal of the draft list and any design changes
-together. `hw library sync` restores the current pin without upgrading it.
+The same identity may exist in both native libraries during promotion.
+Compare the purchase requirements, pinout, land pattern and model changes.
+Update instances explicitly in KiCad, keeping unready drafts local.
+`hw library sync` restores the committed pin without upgrading it.
 
 ## Try a draft
 
-Set `HW_ECAD_LIBRARY` to the separate [authoring clone](../CONTRIBUTING.md).
-Close KiCad. On a working board branch such as `develop`, substitute actual
-IDs or unique prefixes:
+Set `HW_ECAD_LIBRARY` to the separate [authoring clone](../CONTRIBUTING.md)
+when using the optional tooling. Close KiCad and substitute actual IDs or
+unique prefixes:
 
 ```sh
 hw library add 7M3K 2H8X
 hw library status
-hw library sync
+hw check
 ```
 
-`add` creates independent offline snapshots and writes `design/drafts.json`.
-Commit that list alongside the board edits. The release pin stays unchanged.
-KiCad uses the same tables. Preview files appear untracked in the submodule;
-make all changes in the authoring clone and repeat `add` to adopt them.
-`hw library remove <ID>` removes a dependency; it leaves placements intact.
+`add` creates independent snapshots under tracked `design/drafts/` paths. It
+does not write into the submodule and does not change the release pin. Commit
+the record, symbol, footprint and model files with the board edits. Native
+KiCad library tables resolve snapshots in a clean clone; the authoring clone
+is needed only to import or refresh one. `hw library refresh <ID>` explicitly
+adopts changed source bytes. `hw library remove <ID>` refuses to remove a
+snapshot still used by a schematic or PCB.
 
-Before handing off, share the library commits through `hw part share` or
-`hw part submit`. A recipient needs those Git objects in their full library
-clone; fetch missing branches there and run `hw library sync` in the board.
-An offline commit hash alone cannot distribute files. Resolve all drafts
-before review into `main`, including unused entries.
+For byte-identical land patterns and models already in the pin, a local
+record can specify `"footprint_library": "HLUPV_Footprints"` and retain the
+shared name on its draft symbol. Omit local copies of those assets. Otherwise
+use `HLUPV_DraftFootprints:<name>` and model references under
+`${KIPRJMOD}/drafts/footprints/HLUPV_DraftFootprints.3dshapes/<name>/`.
+Every draft asset must belong to a record. Strict review permits only
+empty `.gitkeep` placeholders. Board-owned WIP circuits can be copied as
+native groups; keep reusable block libraries outside production boards.
+
+Without `hw`, use released parts directly from KiCad. For an unreleased WIP
+part, manually copy its record and CAD assets into the same local draft paths,
+rename the footprint identity to `HLUPV_DRAFT_<ID>_R<revision>`, update the
+symbol's footprint property and model paths to the board-local draft aliases,
+and set the placed symbol's library identity to `HLUPV_Drafts:<ID>_R<revision>`.
+Keep source bytes and provenance in the ECAD authoring checkout; commit only
+the board-local transformed snapshot. Verify both the board-local IDs and
+placed PCB geometry. A fresh clone can then work offline.
+
+Non-main WIP checks may accept committed board-local drafts provisionally.
+PRs targeting `main`, merge queues and main pushes reject all unresolved draft
+snapshots, including unused ones. After an ECAD release, update the exact pin
+and promote components individually in KiCad. Remove each local snapshot only
+after no schematic or PCB object uses its draft identity.
 
 ## Enable Verified parts
 
@@ -83,8 +110,8 @@ before review into `main`, including unused entries.
    default branch. Require PRs, up-to-date checks and independent code-owner
    review with stale approvals dismissed. Grant trusted maintainers ownership
    of `/.github/` in the board's `CODEOWNERS`, including the workflow and
-   `CODEOWNERS` itself. Keep bypass permissions empty. A check name alone
-   cannot prevent someone changing what the workflow runs.
+    `CODEOWNERS` itself. Keep the required review and check rules active. A
+    check name alone cannot prevent someone changing what the workflow runs.
 3. Test a valid released pin, a draft pin and a deliberately modified pad
    on separate test commits before relying on the gate. Keep the workflow's
    verifier SHA pinned independently and review updates to it separately.

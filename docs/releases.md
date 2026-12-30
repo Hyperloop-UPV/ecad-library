@@ -16,8 +16,12 @@ and native design blocks.
 The publishing job attests `parts-manifest.json`, tags the validated commit,
 publishes the manifest and checks immutability. The manifest identifies the
 commit, tag, part revisions and SHA-256 digests of the records and CAD files.
-The tagged commit also contains the reviewed design block revisions and their
-notes. Boards [adopt a release explicitly](boards.md#update-the-library).
+Manifest schema v2 also inventories native design blocks and hashes each
+block asset. Catalogue records use their own versioned schema: v2 supports
+typed reusable artifacts and generic requirement-field descriptors while
+existing part records remain valid. A footprint-backed v2 record without a
+3D model must state why one is not applicable. Boards
+[adopt a release explicitly](boards.md#update-the-library).
 
 ## Repository administration
 
@@ -28,8 +32,8 @@ Maintain these settings before merging component changes or publishing:
   Keep at least two members and check [CODEOWNERS](../.github/CODEOWNERS)
   for errors.
 - In [Rulesets](https://github.com/Hyperloop-UPV/ecad-library/settings/rules),
-  keep the [main ruleset](../.github/rulesets/main.json) active with no bypass
-  actors. It requires code-owner approval, fresh approval after changes,
+  keep the [main ruleset](../.github/rulesets/main.json) active. It requires
+  code-owner approval, fresh approval after changes,
   resolved reviews and **Validate library** from GitHub Actions. Test these
   protections on a PR after changing them.
 - Under [General → Releases](https://github.com/Hyperloop-UPV/ecad-library/settings),
@@ -37,6 +41,4 @@ Maintain these settings before merging component changes or publishing:
   have received independent review.
 - Set the [Actions repository variable](https://github.com/Hyperloop-UPV/ecad-library/settings/variables/actions)
   `APPROVED_RELEASES_ENABLED` to `true` only after confirming the settings
-  above. The workflow token cannot inspect the bypass list or release
-  immutability settings before publication. Disable the variable while
-  changing these protections.
+  above. Disable the variable while changing these protections.
