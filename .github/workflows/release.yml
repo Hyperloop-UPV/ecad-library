@@ -68,6 +68,7 @@ jobs:
       - name: Validate and generate the parts manifest
         env:
           RELEASE_TAG: ${{ inputs.tag }}
+          KICAD_CLI: ${{ github.workspace }}/.github/kicad-cli
         run: |
           uv sync --locked
           uv run --locked python -m unittest discover -s tests -v
@@ -97,7 +98,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           jq -e --arg sha "$GITHUB_SHA" --arg tag "$RELEASE_TAG" \
-            '.source_commit == $sha and .release_tag == $tag' \
+            '.schema_version == 2 and .source_commit == $sha and .release_tag == $tag' \
             staged/parts-manifest.json >/dev/null
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:

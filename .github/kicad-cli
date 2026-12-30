@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+# Only the disposable schematic and its netlist are visible to KiCad.
+exec docker run --rm --network none --user 0:0 -v "$PWD:/work" -w /work \
+  --entrypoint kicad-cli \
+  kicad/kicad@sha256:95b9db852c7025111dcbe2cd774e2a102522fad71d74c0257807368513180793 "$@"
