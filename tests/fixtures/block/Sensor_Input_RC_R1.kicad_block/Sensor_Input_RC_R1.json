@@ -1,0 +1,7 @@
+{
+  "description": "Two-pole RC sensor input with a placed resistor/capacitor pair",
+  "keywords": "sensor input filter RC",
+  "fields": {
+    "Interface": "VIN, GND, SENSE"
+  }
+}

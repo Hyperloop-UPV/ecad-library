@@ -9,7 +9,8 @@ from pathlib import Path
 
 from tools.library import (
     BLOCKS, BLOCK_TABLE, FOOTPRINTS, ROOT, SYMBOLS,
-    check_blocks, check_frozen_files, collect_library, link_project, release_manifest,
+            check_blocks, check_frozen_files, collect_library, link_project, release_manifest,
+    verify_release_manifest,
 )
 
 FIXTURE = Path(__file__).parent / "fixtures/library"
@@ -105,6 +106,140 @@ class LibraryTest(unittest.TestCase):
                 FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step",
             )
         })
+        self.assertEqual(verify_release_manifest(self.root, "v1.2.3", data), manifest)
+
+    def test_v2_manifest_includes_template_and_block_assets(self):
+        make_passive_template(self.root)
+        folder = self.root / BLOCKS / "Fixture_R1.kicad_block"
+        folder.mkdir()
+        (folder / "Fixture_R1.kicad_sch").write_text("(kicad_sch)")
+        (folder / "Fixture_R1.json").write_text('{"description": "Fixture", "keywords": "", "fields": {}}')
+        (folder / "README.md").write_text("Synthetic fixture assumptions.")
+        commit_fixture(self.root)
+
+        data = release_manifest(self.root, "v1.2.3")
+        manifest = verify_release_manifest(self.root, "v1.2.3", data)
+        self.assertEqual(manifest["schema_version"], 2)
+        self.assertEqual(manifest["parts"][0]["record_type"], "template")
+        self.assertEqual(manifest["blocks"][0]["name"], "Fixture_R1")
+        self.assertEqual(
+            set(manifest["blocks"][0]["assets"]),
+            {
+                (folder / "Fixture_R1.kicad_sch").relative_to(self.root).as_posix(),
+                (folder / "Fixture_R1.json").relative_to(self.root).as_posix(),
+                (folder / "README.md").relative_to(self.root).as_posix(),
+            },
+        )
+        self.assertTrue(set(manifest["blocks"][0]["assets"]) <= manifest["files"].keys())
+
+    def test_real_native_block_fixture_requires_paired_reference_parity(self):
+        source = Path(__file__).parent / "fixtures/block/Sensor_Input_RC_R1.kicad_block"
+        destination = self.root / BLOCKS / source.name
+        shutil.copytree(source, destination)
+        self.assertEqual(check_blocks(self.root), 1)
+
+        pcb = destination / "Sensor_Input_RC_R1.kicad_pcb"
+        pcb.write_text(pcb.read_text().replace('"C1"', '"C2"'))
+        with self.assertRaisesRegex(ValueError, "reference parity failed"):
+            check_blocks(self.root)
+        pcb.write_text(pcb.read_text().replace('"C2"', '"C1"').replace('(pad "2"', '(pad "3"', 1))
+        with self.assertRaisesRegex(ValueError, "pin-pad parity failed"):
+            check_blocks(self.root)
+        pcb.write_text(source.joinpath("Sensor_Input_RC_R1.kicad_pcb").read_text())
+        sch = destination / "Sensor_Input_RC_R1.kicad_sch"
+        sch.write_text(sch.read_text().replace('"Part Revision" "1"', '"Part Revision" "2"', 1))
+        with self.assertRaisesRegex(ValueError, "no matching released catalogue identity"):
+            check_blocks(self.root)
+
+    @unittest.skipUnless(shutil.which("kicad-cli") or os.getenv("KICAD_CLI"), "needs KiCad")
+    def test_native_transplant_remaps_refs_but_not_connections(self):
+        source = Path(__file__).parent / "fixtures/block/Sensor_Input_RC_R1.kicad_block"
+        destination = self.root / BLOCKS / source.name
+        shutil.copytree(source, destination)
+        for path in destination.glob("*.kicad_*"):
+            path.write_text(path.read_text().replace('"R1"', '"R105"').replace('"C1"', '"C207"'))
+        self.assertEqual(check_blocks(self.root, native=True), 1)
+        pcb = destination / "Sensor_Input_RC_R1.kicad_pcb"
+        pcb.write_text(pcb.read_text().replace('(net 1 "RC")', '', 2))
+        with self.assertRaisesRegex(ValueError, "connectivity differs"):
+            check_blocks(self.root, native=True)
+
+    def test_empty_v2_manifest_is_valid_and_old_versions_are_rejected(self):
+        shutil.rmtree(self.root / "parts/HLUPV-FIXTURE")
+        (self.root / SYMBOL).unlink()
+        (self.root / FOOTPRINT).unlink()
+        (self.root / FOOTPRINTS / "Fixture_TwoPads.3dshapes/Fixture.step").unlink()
+        commit_fixture(self.root)
+
+        data = release_manifest(self.root, "v1.2.3")
+        manifest = verify_release_manifest(self.root, "v1.2.3", data)
+        self.assertEqual(manifest["schema_version"], 2)
+        self.assertEqual(manifest["parts"], [])
+        self.assertEqual(manifest["files"], {})
+
+        old = data.replace(b'"schema_version": 2', b'"schema_version": 1')
+        with self.assertRaisesRegex(ValueError, "requires version 2"):
+            verify_release_manifest(self.root, "v1.2.3", old)
+
+    def test_manifest_verification_rejects_unknown_versions(self):
+        commit_fixture(self.root)
+        with self.assertRaisesRegex(ValueError, "requires version 2"):
+            verify_release_manifest(self.root, "v1.2.3", b'{"schema_version":3}')
+
+    def test_v2_mechanical_artifact_is_attested_without_symbol_or_model(self):
+        symbol = self.root / SYMBOL
+        symbol.unlink()
+        record = json.loads((self.root / RECORD).read_text())
+        record.update(
+            schema_version=2,
+            record_type="artifact",
+            artifact_type="mechanical",
+        )
+        record.pop("purchase_spec", None)
+        record.pop("symbol", None)
+        record["provenance"].pop("symbol")
+        (self.root / RECORD).write_text(json.dumps(record))
+        commit_fixture(self.root)
+
+        manifest = json.loads(release_manifest(self.root, "v1.2.3"))
+        item = manifest["parts"][0]
+        self.assertEqual(item["record_type"], "artifact")
+        self.assertIsNone(item["symbol"])
+        self.assertIn(FOOTPRINT.as_posix(), item["assets"])
+        self.assertNotIn(SYMBOL.as_posix(), manifest["files"])
+
+    def test_v2_template_accepts_typed_generic_requirement_fields(self):
+        record_path = self.root / RECORD
+        record = json.loads(record_path.read_text())
+        record.update(
+            schema_version=2,
+            record_type="template",
+            template_type="component",
+            instance_fields=[
+                {
+                    "name": "Current limit",
+                    "type": "quantity",
+                    "dimension": "current",
+                    "unit": "A",
+                    "comparison": "max",
+                    "required": True,
+                }
+            ],
+        )
+        record.pop("purchase_spec")
+        record_path.write_text(json.dumps(record))
+        symbol = self.root / SYMBOL
+        source = symbol.read_text().replace('"Value" "Fixture"', '"Value" ""')
+        source = source.replace(
+            '    (symbol "HLUPV-FIXTURE_R1_0_1"',
+            '    (property "Current limit" "" (at 0 0 0) (effects (font (size 1 1))))\n'
+            '    (symbol "HLUPV-FIXTURE_R1_0_1"',
+        )
+        symbol.write_text(source)
+
+        records, _ = collect_library(self.root)
+        self.assertEqual(records[0]["record_type"], "template")
+        self.assertEqual(records[0]["template_type"], "component")
 
     def test_manifest_requires_a_clean_checkout_and_release_version(self):
         commit_fixture(self.root)
@@ -295,6 +430,10 @@ class ProjectLinkTest(unittest.TestCase):
         self.assertEqual({path.name for path in changes}, {"sym-lib-table", "fp-lib-table", BLOCK_TABLE})
         for path in changes:
             self.assertEqual(path.read_bytes(), (self.library / "templates/board" / path.name).read_bytes())
+        self.assertIn("HLUPV_Drafts", (self.board / "sym-lib-table").read_text())
+        self.assertIn(
+            "HLUPV_DraftFootprints", (self.board / "fp-lib-table").read_text()
+        )
 
     def test_populates_empty_tables_and_accepts_kicad_reformatting(self):
         table = self.board / "sym-lib-table"
