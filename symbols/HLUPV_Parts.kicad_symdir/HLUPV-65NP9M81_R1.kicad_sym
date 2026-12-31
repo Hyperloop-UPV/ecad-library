@@ -4,7 +4,7 @@
   (symbol "HLUPV-65NP9M81_R1"
     (in_bom yes)
     (on_board yes)
-    (property "Reference" "T" (at 0 15.24 0)
+    (property "Reference" "J" (at 0 15.24 0)
       (effects (font (size 1.27 1.27)))
     )
     (property "Value" "7499011222A" (at 12.7 22.86 0)
@@ -73,7 +73,7 @@
     (property "ki_description" "WE-RJ45 LAN Transformer" (at 0 0 0)
       (effects (font (size 1.27 1.27)) hide)
     )
-    (property "ki_fp_filters" "*WE-RJ45LAN*10/100BASE-T*" (at 0 0 0)
+    (property "ki_fp_filters" "WE-RJ45LAN_7499011222A HLUPV_DRAFT_HLUPV-65NP9M81_R1" (at 0 0 0)
       (effects (font (size 1.27 1.27)) hide)
     )
     (property "Part ID" "HLUPV-65NP9M81" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))

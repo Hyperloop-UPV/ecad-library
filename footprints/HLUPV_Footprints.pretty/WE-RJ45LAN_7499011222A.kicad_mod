@@ -2,7 +2,7 @@
   (layer "F.Cu")
   (descr "RJ45 LAN Transformer, body 16x21.25x13.5mm, https://www.we-online.com/en/components/products/datasheet/7499011222A?ki")
   (tags "THT")
-  (attr smd)
+  (attr through_hole)
   (fp_text reference "REF**" (at 4.445 -4.95 unlocked) (layer "F.SilkS")
       (effects (font (size 1 1) (thickness 0.15)))
     (tstamp 744b8316-8b6d-434d-989f-5f6a0b98f3b3)
