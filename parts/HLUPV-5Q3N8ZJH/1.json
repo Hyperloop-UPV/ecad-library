@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-5Q3N8ZJH",
+  "revision": 1,
+  "description": "50 MHz CMOS crystal oscillator, 3.3 V, Abracon ASE 4-SMD package",
+  "footprint": "Oscillator_SMD_Abracon_ASE-4Pin_3.2x2.5mm",
+  "provenance": {
+    "symbol": {
+      "source": "KiCad library contributors; Oscillator:ASE-xxxMHz; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:0f588841de07c25f775008768b0360cc9f22eaa84922e9d30adfccbb3255b3c9; symbol ASE-xxxMHz adapted for HLUPV-5Q3N8ZJH_R1 (identity and fields)",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    },
+    "footprint": {
+      "source": "KiCad library contributors; Oscillator:Oscillator_SMD_Abracon_ASE-4Pin_3.2x2.5mm; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:a7da23f9e2a289bc195be220f531fd340d95c851b6015507e4ca973816290e10; 3D model Oscillator_SMD_Abracon_ASE-4Pin_3.2x2.5mm.step SHA256:4d34c2267a32739777aacae086bc741d7d91f5220e808f8b62d8596a18aecb23",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    }
+  },
+  "models": [
+    "Oscillator_SMD_Abracon_ASE-4Pin_3.2x2.5mm.step"
+  ],
+  "manufacturer_parts": [
+    {
+      "manufacturer": "Abracon LLC",
+      "mpn": "ASE-50.000MHZ-LR-T"
+    }
+  ],
+  "datasheet": "https://abracon.com/Oscillators/ASEseries.pdf",
+  "purchase_spec": "Frequency: 50 MHz; supply: 3.3 V; CMOS output; ±25 ppm stability; 19 mA maximum supply current; 4-SMD 3.2 x 2.5 x 1.2 mm; -40 to +85 °C"
+}
