@@ -6,11 +6,11 @@
   "footprint": "D_0603_1608Metric",
   "provenance": {
     "symbol": {
-      "source": "KiCad library contributors; Device:Varistor; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol Varistor adapted for HLUPV-WQAPWBVA_R1 (identity and fields)",
+      "source": "KiCad library contributors; Device:Varistor; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol Varistor adapted for HLUPV-WQAPWBVA_R1 (identity and fields); footprint filter matched to the selected 0603 land pattern and draft alias",
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     },
     "footprint": {
-      "source": "KiCad library contributors; Diode_SMD:D_0603_1608Metric; https://gitlab.com/kicad/libraries/kicad-footprints; verified 0603 1.6 x 0.8 mm two-terminal land pattern; 3D model D_0603_1608Metric.step from KiCad library",
+      "source": "KiCad library contributors; Diode_SMD:D_0603_1608Metric; https://gitlab.com/kicad/libraries/kicad-footprints; verified 0603 1.6 x 0.8 mm two-terminal land pattern; 3D model D_0603_1608Metric.step from KiCad library SHA256:b6c3db4577543309a6fc7af7bc65e6ca9d773b00c75ad23026795f850c77df21",
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     }
   },
