@@ -6,7 +6,7 @@
   "footprint": "D_0603_1608Metric",
   "provenance": {
     "symbol": {
-      "source": "KiCad library contributors; Device:Varistor; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol Varistor adapted for HLUPV-WQAPWBVA_R1 (identity and fields); footprint filter matched to the selected 0603 land pattern and draft alias",
+      "source": "KiCad library contributors; Device:Varistor; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:d8cd2847723eef0397104b8647872c80147795358312230604a502750f87023d; symbol Varistor adapted for HLUPV-WQAPWBVA_R1 (identity and fields); footprint filter matched to the selected 0603 land pattern and draft alias; removed generic 1 kV varistor simulation parameters (no verified SPICE model supplied)",
       "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
     },
     "footprint": {
