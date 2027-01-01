@@ -47,7 +47,7 @@
 				)
 			)
 		)
-    (property "Datasheet" "https://www.murata.com/en-us/products/en-us/products/productdata/8796738977822/ENFA0005.pdf"
+    (property "Datasheet" "https://pim.murata.com/asset/pim4/ferriteBeadInductortypefilter/ENFA0005_PDF_FERRITEBEADINDUCTORTYPEFILTER?lastModifiedDatetime=20260105172120"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
