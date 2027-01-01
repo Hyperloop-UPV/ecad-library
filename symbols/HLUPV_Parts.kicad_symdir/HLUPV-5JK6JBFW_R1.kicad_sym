@@ -432,7 +432,7 @@
 						)
 					)
 				)
-				(pin passive line
+				(pin bidirectional line
 					(at -35.56 -10.16 0)
 					(length 5.08)
 					(name "REXT"
@@ -504,7 +504,7 @@
 						)
 					)
 				)
-				(pin input line
+				(pin bidirectional line
 					(at -35.56 -20.32 0)
 					(length 5.08)
 					(name "RXD3/PHYAD0"
@@ -522,7 +522,7 @@
 						)
 					)
 				)
-				(pin input line
+				(pin bidirectional line
 					(at -35.56 -22.86 0)
 					(length 5.08)
 					(name "RXD2/PHYAD1"
@@ -540,7 +540,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin bidirectional line
 					(at -35.56 -25.4 0)
 					(length 5.08)
 					(name "RXD1/RXD[1]/PHYAD2"
@@ -558,7 +558,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin bidirectional line
 					(at -35.56 -27.94 0)
 					(length 5.08)
 					(name "RXD0/RXD[0]/RX_DUPLEX"
@@ -630,7 +630,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin bidirectional line
 					(at 38.1 -25.4 180)
 					(length 5.08)
 					(name "RXDV/CRSDV/CONFIG2"
@@ -666,7 +666,7 @@
 						)
 					)
 				)
-				(pin output line
+				(pin bidirectional line
 					(at 38.1 -20.32 180)
 					(length 5.08)
 					(name "RXER/RX_ER/ISO"
@@ -720,7 +720,7 @@
 						)
 					)
 				)
-				(pin open_collector line
+				(pin output line
 					(at 38.1 -12.7 180)
 					(length 5.08)
 					(name "INTRP"
@@ -738,7 +738,7 @@
 						)
 					)
 				)
-				(pin input line
+				(pin bidirectional line
 					(at 38.1 -10.16 180)
 					(length 5.08)
 					(name "TXC"
@@ -864,7 +864,7 @@
 						)
 					)
 				)
-				(pin input line
+				(pin bidirectional line
 					(at 38.1 7.62 180)
 					(length 5.08)
 					(name "COL/CONFIG0"
@@ -882,7 +882,7 @@
 						)
 					)
 				)
-				(pin input line
+				(pin bidirectional line
 					(at 38.1 10.16 180)
 					(length 5.08)
 					(name "CRS/CONFIG1"
@@ -900,7 +900,7 @@
 						)
 					)
 				)
-				(pin open_collector line
+				(pin bidirectional line
 					(at 38.1 12.7 180)
 					(length 5.08)
 					(name "LED0/NWAYEN"
@@ -918,7 +918,7 @@
 						)
 					)
 				)
-				(pin open_collector line
+				(pin bidirectional line
 					(at 38.1 15.24 180)
 					(length 5.08)
 					(name "LED1/SPEED"

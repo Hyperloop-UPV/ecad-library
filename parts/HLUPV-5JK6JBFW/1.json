@@ -6,7 +6,7 @@
   "footprint": "TQFP-48_7x7mm_P0.5mm",
   "provenance": {
     "symbol": {
-      "source": "LCU-H12 Ethernet sheet symbol, authored for project and verified/corrected against Microchip DS00002436B; official KiCad Package_QFP footprint; KSZ8041TLI.kicad_sym; SHA256:39f8082dd65cadcf09ec1738809b16025e25cf14c2bfef3dea5d81f52e4f5d18; symbol KSZ8041TLI adapted for HLUPV-5JK6JBFW_R1 (identity and fields)",
+      "source": "LCU-H12 Ethernet sheet symbol, authored for project and verified/corrected against Microchip DS00002436B; official KiCad Package_QFP footprint; KSZ8041TLI.kicad_sym; SHA256:39f8082dd65cadcf09ec1738809b16025e25cf14c2bfef3dea5d81f52e4f5d18; symbol KSZ8041TLI adapted for HLUPV-5JK6JBFW_R1 (identity and fields); dual-role strap pins, TXC and REXT modeled as bidirectional, INTRP as output per DS00002436B Tables 2-1 and 2-2",
       "license": "Original project-authored symbol, based on LCU project material with contributor authorization; KiCad footprint CC-BY-SA-4.0 with KiCad library exception"
     },
     "footprint": {
