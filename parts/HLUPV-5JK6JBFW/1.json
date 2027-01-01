@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "part_id": "HLUPV-5JK6JBFW",
+  "revision": 1,
+  "description": "10/100BASE-TX Ethernet PHY with MII/RMII/SMII interfaces, 3.3 V, 48-pin TQFP",
+  "footprint": "TQFP-48_7x7mm_P0.5mm",
+  "provenance": {
+    "symbol": {
+      "source": "LCU-H12 Ethernet sheet symbol, authored for project and verified/corrected against Microchip DS00002436B; official KiCad Package_QFP footprint; KSZ8041TLI.kicad_sym; SHA256:39f8082dd65cadcf09ec1738809b16025e25cf14c2bfef3dea5d81f52e4f5d18; symbol KSZ8041TLI adapted for HLUPV-5JK6JBFW_R1 (identity and fields); dual-role strap pins, TXC and REXT modeled as bidirectional, INTRP as output per DS00002436B Tables 2-1 and 2-2",
+      "license": "Original project-authored symbol, based on LCU project material with contributor authorization; KiCad footprint CC-BY-SA-4.0 with KiCad library exception"
+    },
+    "footprint": {
+      "source": "KiCad library contributors; Package_QFP:TQFP-48_7x7mm_P0.5mm; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:1038ce2c8acd7ada8b483bc6942d876be605120aa75039097c9c64ad0fa5fab0; 3D model TQFP-48_7x7mm_P0.5mm.step SHA256:14ca7676e4932e92f0eca0c6d56ce3018cd28a2531204a70ab7bbacb3eeb3cf5",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    }
+  },
+  "models": [
+    "TQFP-48_7x7mm_P0.5mm.step"
+  ],
+  "manufacturer_parts": [
+    {
+      "manufacturer": "Microchip Technology",
+      "mpn": "KSZ8041TLI"
+    }
+  ],
+  "datasheet": "https://ww1.microchip.com/downloads/en/DeviceDoc/00002436B.pdf",
+  "purchase_spec": "KSZ8041TLI; 48-pin TQFP 7 x 7 mm, 0.5 mm pitch; RMII/MII/SMII; 3.3 V; industrial temperature variant"
+}

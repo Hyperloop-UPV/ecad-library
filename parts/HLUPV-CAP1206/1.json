@@ -1,0 +1,28 @@
+{
+  "description": "1206 (3216 metric) non-polarized SMD capacitor template; set capacitance, tolerance, voltage rating and dielectric for each placement.",
+  "footprint": "C_1206_3216Metric",
+  "instance_fields": [
+    "Value",
+    "Tolerance",
+    "Voltage",
+    "Dielectric"
+  ],
+  "models": [
+    "C_1206_3216Metric.step"
+  ],
+  "part_id": "HLUPV-CAP1206",
+  "provenance": {
+    "footprint": {
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)",
+      "source": "KiCad library contributors; Capacitor_SMD:C_1206_3216Metric; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:b2e4a08e3aaf40bc587090190c0e3969e962d7ae962c172cce0581ae8327651c; 3D model C_1206_3216Metric.step SHA256:11e948c72c90e2b6322436b72745f40ff4e8ba0da64fb2a0df943dfa61e89c1a"
+    },
+    "symbol": {
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)",
+      "source": "Custom generic two-pin non-polarized capacitor symbol for reusable placement template; no upstream symbol copied."
+    }
+  },
+  "record_type": "template",
+  "revision": 1,
+  "schema_version": 1,
+  "template_type": "capacitor"
+}

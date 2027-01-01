@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "part_id": "HLUPV-RYD86V80",
+  "revision": 1,
+  "description": "Single-net exposed SMD copper test pad, 1.5 mm diameter; no separate fitted hardware",
+  "footprint": "TestPoint_Pad_D1.5mm",
+  "provenance": {
+    "symbol": {
+      "source": "KiCad library contributors; Connector:TestPoint; https://gitlab.com/kicad/libraries/kicad-symbols; SHA256:50b42bf755009d3d459c310182dca1c37e1ff1a01fa6ae23846b416fafffc914; symbol TestPoint adapted for HLUPV-RYD86V80_R1 (identity and fields)",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    },
+    "footprint": {
+      "source": "KiCad library contributors; TestPoint:TestPoint_Pad_D1.5mm; https://gitlab.com/kicad/libraries/kicad-footprints; SHA256:d7ae230b69d8c3dad5082515a51aac9e4840360c8f4324a00673353676d43042",
+      "license": "CC-BY-SA-4.0 with KiCad library exception (https://www.kicad.org/libraries/license/)"
+    }
+  },
+  "record_type": "artifact",
+  "artifact_type": "electrical",
+  "symbol": "HLUPV-RYD86V80_R1",
+  "model_omission_reason": "The test point is a bare PCB copper pad with no separate physical component or 3D body."
+}
